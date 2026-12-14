@@ -1,0 +1,56 @@
+"""通道 1：HTTP JSON-RPC（依据 docs/10_HTTP方式调用）。
+
+POST {url}，body: {"id": N, "method": "<函数名>", "params": {...}}
+响应信封: {"id": N, "result": {...}}，result 即 rawdata。
+
+局域网备注（2026-12-14 实测）：客户端 17709 仅绑定 127.0.0.1；远程访问需
+portproxy/SSH 隧道转发后配置自定义 url。
+"""
+
+import httpx
+
+from ..exceptions import RpcConnectionError
+
+
+class HttpRpcDao:
+    """把 tdx 的 HTTP JSON-RPC 端点封装成 Dao。"""
+
+    def __init__(self, url: str, timeout: float = 30.0, transport: httpx.BaseTransport | None = None):
+        self._url = url
+        self._timeout = timeout
+        self._transport = transport
+        self._client: httpx.Client | None = None
+        self._next_id = 0
+
+    def post(self, method: str, params: dict) -> object:
+        self._next_id += 1
+        payload = {"id": self._next_id, "method": method, "params": params}
+        client = self._ensure_client()
+        try:
+            resp = client.post(self._url, json=payload)
+        except httpx.HTTPError as exc:
+            raise RpcConnectionError(
+                f"无法连接 tdx HTTP 服务 {self._url}（请确认通达信客户端已启动）：{exc}"
+            ) from exc
+        if resp.status_code != 200:
+            raise RpcConnectionError(
+                f"tdx HTTP 服务返回异常状态 {resp.status_code}: {resp.text[:200]}"
+            )
+        try:
+            data = resp.json()
+        except ValueError as exc:
+            raise RpcConnectionError(f"tdx HTTP 服务响应不是合法 JSON: {resp.text[:200]}") from exc
+        # 信封 {"id": .., "result": ..}；缺 result 键时原样返回（保持 rawdata 语义）
+        if isinstance(data, dict) and "result" in data:
+            return data["result"]
+        return data
+
+    def close(self) -> None:
+        if self._client is not None:
+            self._client.close()
+            self._client = None
+
+    def _ensure_client(self) -> httpx.Client:
+        if self._client is None:
+            self._client = httpx.Client(timeout=self._timeout, transport=self._transport)
+        return self._client

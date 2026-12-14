@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tdxcli"
+version = "0.1.0"
+description = "通达信 TdxQuant CLI —— MVC 分层 + 双通道 DAO（HTTP JSON-RPC / tqcenter）"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "typer>=0.12",
+    "rich>=13.0",
+    "httpx>=0.27",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+tdxcli = "tdxcli.app:main"
+
+[tool.setuptools.packages.find]
+include = ["tdxcli*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
