@@ -10,6 +10,7 @@
 from ..constants import (
     DIVIDEND_TO_INT,
     FORMULA_KINDS,
+    MAX_SCAN_BATCH,
     WARMUP_DEFAULT,
     WARMUP_PARAM_MULTIPLIER,
 )
@@ -63,14 +64,34 @@ class FormulaService(BaseService):
              kind: str = "zb", stock_period: str = "1d", start_time: str = "",
              end_time: str = "", count: int | None = None, dividend_type: str = "none",
              return_count: int = 1, return_date: bool = False,
-             xsflag: int = -1) -> object:
-        """批量公式计算（formula_process_mul_*，无需 set_data_info，单次最多 500 只）。
+             xsflag: int = -1, batch_size: int = MAX_SCAN_BATCH) -> object:
+        """批量公式计算（formula_process_mul_*，无需 set_data_info）。
 
-        count=None 时按预热引擎自动决定（默认 250，不低于最大参数×2）——
-        批量公式的 count 同样必须覆盖公式最大参数周期，否则输出为 null。
+        - 超过 500 只自动按 batch_size 分批循环调用并合并结果（tdx 单批上限）；
+        - 每批内服务端批次分页（has_more_stock_batch）由 call_paged 自动聚合；
+        - count=None 时按预热引擎自动决定（默认 250，不低于最大参数×2）——
+          批量公式的 count 同样必须覆盖公式最大参数周期，否则输出为 null。
         """
         if count is None:
             count = resolve_warmup(formula_arg, None)
+        stock_list = list(stock_list)
+        stocks_batches = [stock_list[i:i + batch_size]
+                          for i in range(0, len(stock_list), batch_size)] or [[]]
+        raws = []
+        for chunk in stocks_batches:
+            raws.append(self._scan_once(
+                formula_name=formula_name, formula_arg=formula_arg, stock_list=chunk,
+                kind=kind, stock_period=stock_period, start_time=start_time,
+                end_time=end_time, count=count, dividend_type=dividend_type,
+                return_count=return_count, return_date=return_date, xsflag=xsflag,
+            ))
+        if len(raws) == 1:
+            return raws[0]
+        return self._merge_scan_batches(raws)
+
+    def _scan_once(self, *, formula_name, formula_arg, stock_list, kind,
+                   stock_period, start_time, end_time, count, dividend_type,
+                   return_count, return_date, xsflag) -> object:
         params = {
             "formula_name": formula_name,
             "formula_arg": formula_arg,
@@ -93,7 +114,25 @@ class FormulaService(BaseService):
             params["xsflag"] = xsflag
         else:
             raise ValueError(f"未知公式种类: {kind}")
-        return self.call(fn, params)
+        return self.call_paged(fn, params)
+
+    @staticmethod
+    def _merge_scan_batches(raws: list) -> dict:
+        """合并多个 500 只批次的结果：顶层股票键归并，元数据取首批判。"""
+        base: dict = {}
+        for i, raw in enumerate(raws):
+            if not isinstance(raw, dict):
+                continue
+            for key, val in raw.items():
+                if key in ("ErrorId", "merged_pages", "has_more", "has_more_stock_batch"):
+                    if key == "ErrorId" and key not in base:
+                        base[key] = val
+                    continue
+                if key not in base:
+                    base[key] = val
+        base["merged_pages"] = sum(int(r.get("merged_pages", 1)) for r in raws
+                                   if isinstance(r, dict))
+        return base
 
     def run_src(self, *, formula_src: str, stock_list: list, stock_period: str = "1d",
                 start_time: str = "", end_time: str = "", count: int = 0,

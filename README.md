@@ -188,6 +188,23 @@ tdxcli trade query history -a 80012873 --code 688318.SH            # 历史成�
 # 前提：资金账号已在通达信客户端登录；账号类型 --account-type STOCK/CREDIT/FUTURE/OPTION/HKUS
 ```
 
+### 大股票列表输入（绕开命令行长度限制）
+
+Windows 命令行上限 32KB（CreateProcess），全市场 5000+ 只代码无法放单条命令。
+`market kline / snapshot`、`formula scan / run-src`、`finance query`、`call --params-json`
+均支持从文件或 stdin 读取：
+
+```bash
+tdxcli market kline --codes-file codes.txt --count 5      # 每行一个代码，支持 # 注释与逗号/空格分隔
+Get-Content codes.txt | tdxcli market kline --codes-file - --count 5     # PowerShell 管道（stdin）
+tdxcli formula scan UPN --codes-file - --kind xg < codes.txt              # 重定向
+echo '{"stock_list":["688318.SH"],"count":5}' | tdxcli call get_market_data --params-json -
+```
+
+- `formula scan` 超过 500 只（tdx 单批上限）时 Service 层**自动分批调用并合并结果**，无需手工拆分；
+- kline/snapshot 的大列表由既有的股票分页聚合（每页 100 只）自动处理；
+- Python 代码生成列表的典型流水线：`python gen_codes.py > codes.txt` 后按上述方式使用。
+
 ### 财务 / 板块 / ETF 示例（Phase 3）
 
 ```bash

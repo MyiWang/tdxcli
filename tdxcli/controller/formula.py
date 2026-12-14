@@ -12,7 +12,7 @@ from ..exceptions import ParamError
 from ..service.formula_service import FormulaService, resolve_warmup
 from ..view.render import render
 from . import validators as V
-from .common import make_dao
+from .common import make_dao, resolve_codes
 
 app = typer.Typer(no_args_is_help=True, help="公式类：指标计算 / 批量扫描 / 源码运行 / 公式管理")
 
@@ -62,7 +62,8 @@ def indicator(
 def scan(
     ctx: typer.Context,
     name: str = typer.Argument(..., help="公式名称（系统缺省公式）"),
-    stocks: list[str] = typer.Argument(..., help="证券代码列表（最多 500 只）"),
+    stocks: list[str] = typer.Argument(None, help="证券代码列表（可多只，>500 只自动分批）；或用 --codes-file"),
+    codes_file: str = typer.Option("", "--codes-file", help="代码列表文件（'-' 读 stdin，绕开命令行长度限制）"),
     args: str = typer.Option("", "--args", "-a", help="公式参数（纯数字逗号分隔）"),
     kind: str = typer.Option("zb", "--kind", "-k", help="公式种类: zb/xg/exp（xg 只返回命中的股票）"),
     period: str = typer.Option("1d", "--period", "-P", help=f"K线周期: {', '.join(PERIODS)}"),
@@ -74,9 +75,9 @@ def scan(
     return_date: bool = typer.Option(False, "--return-date/--no-return-date", help="是否附带日期"),
     xsflag: int = typer.Option(-1, "--xsflag", help="小数位数: -1=默认精度，0~8 指定"),
 ):
-    """批量公式计算（formula_process_mul_*，无需 set_data_info，单次最多 500 只）。"""
+    """批量公式计算（formula_process_mul_*，无需 set_data_info；>500 只自动分批合并）。"""
     name = name.strip().upper()
-    stock_list = V.scan_stock_limit(V.stock_codes(list(stocks)))
+    stock_list = resolve_codes(list(stocks or []), codes_file)
     formula_arg = V.formula_arg(args)
     kind = V.formula_kind(kind)
     period = V.period(period)
@@ -100,7 +101,8 @@ def scan(
 def run_src(
     ctx: typer.Context,
     src: str = typer.Argument(..., help='临时公式源码，如 "UP3:UPNDAY(CLOSE,3);"（多条输出线用 ; 分隔）'),
-    stocks: list[str] = typer.Argument(..., help="证券代码列表（最多 500 只）"),
+    stocks: list[str] = typer.Argument(None, help="证券代码列表（>500 只自动分批）；或用 --codes-file"),
+    codes_file: str = typer.Option("", "--codes-file", help="代码列表文件（'-' 读 stdin）"),
     kind: str = typer.Option("zb", "--kind", "-k", help="公式类型: zb/xg/exp"),
     period: str = typer.Option("1d", "--period", "-P", help=f"K线周期: {', '.join(PERIODS)}"),
     start: str = typer.Option("", "--start", help="起始日期 YYYYMMDD"),
@@ -114,7 +116,7 @@ def run_src(
     """运行临时公式源码（formula_by_src，公式仅本次调用生效）。"""
     if not src.strip():
         raise ParamError("公式源码不能为空")
-    stock_list = V.scan_stock_limit(V.stock_codes(list(stocks)))
+    stock_list = resolve_codes(list(stocks or []), codes_file)
     kind = V.formula_kind(kind)
     period = V.period(period)
     start = V.date8(start, "--start")

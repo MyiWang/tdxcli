@@ -5,6 +5,7 @@
 """
 
 import json
+import sys
 
 import typer
 
@@ -21,15 +22,16 @@ def call(
         help="参数 k=v，可重复；v 会尝试按 JSON 解析（数字/布尔/列表），失败则按字符串",
     ),
     params_json: str = typer.Option(
-        "", "--params-json", help='完整参数 JSON 对象，如 \'{"stock_list":["688318.SH"]}\'；--param 同名键将覆盖它',
+        "", "--params-json", help='完整参数 JSON 对象，如 \'{"stock_list":["688318.SH"]}\'；传 "-" 从 stdin 读（绕开命令行长度限制）；--param 同名键将覆盖它',
     ),
 ):
-    """把 method + params 透传给当前通道（Phase 1 兜底全部 tq.* 函数）。"""
+    """把 method + params 透传给当前通道（兜底全部 tq.* 函数）。"""
     V.method(method)
     params: dict = {}
     if params_json:
+        raw_json = sys.stdin.read() if params_json == "-" else params_json
         try:
-            parsed = json.loads(params_json)
+            parsed = json.loads(raw_json)
         except ValueError as exc:
             raise ParamError(f"--params-json 不是合法 JSON: {exc}")
         if not isinstance(parsed, dict):

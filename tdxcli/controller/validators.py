@@ -19,9 +19,6 @@ from ..constants import (
 from ..exceptions import ParamError
 from ..service.formula_service import parse_formula_arg
 
-# 批量公式单次股票数上限（docs/08/12：domain=-1 时最多 500 只）
-MAX_SCAN_STOCKS = 500
-
 _SUFFIX_RE = "|".join(MARKET_SUFFIXES)
 _CODE_RE = re.compile(rf"^[0-9A-Za-z]{{4,8}}\.(?:{_SUFFIX_RE})$")
 _DATE_RE = re.compile(r"^\d{8}$")
@@ -169,13 +166,6 @@ def xsflag(value: int) -> int:
     if value != -1 and not (0 <= value <= 8):
         raise ParamError(f"xsflag 不合法: {value}，应为 -1（默认精度）或 0~8")
     return value
-
-
-def scan_stock_limit(codes: list) -> list:
-    """批量公式 stock_list 上限（docs/08/12：domain=-1 时最多 500 只）。"""
-    if len(codes) > MAX_SCAN_STOCKS:
-        raise ParamError(f"批量公式 stock_list 最多 {MAX_SCAN_STOCKS} 只: 收到 {len(codes)} 只")
-    return codes
 
 
 def tqcenter_path(value: str) -> str:

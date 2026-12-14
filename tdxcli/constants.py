@@ -18,6 +18,9 @@ FORMULA_KIND_NAMES = ("zb", "xg", "exp")
 WARMUP_DEFAULT = 250
 WARMUP_PARAM_MULTIPLIER = 2  # warmup 地板 = 最大参数 × 2（覆盖慢收敛递归指标）
 
+# 批量公式单次调用股票数上限（docs/08/12：domain=-1 时最多 500 只），超出由 Service 自动分批
+MAX_SCAN_BATCH = 500
+
 # 市场后缀（docs/11 市场类型表；Controller 只做格式校验，此处供提示与正则）
 MARKET_SUFFIXES = (
     "SZ", "SH", "BJ", "NQ", "SHO", "SZO", "HK", "US", "CSI", "CNI", "SSI",

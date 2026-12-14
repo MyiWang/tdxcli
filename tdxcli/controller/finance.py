@@ -8,7 +8,7 @@ import typer
 from ..exceptions import ParamError
 from ..service.finance_service import FinanceService
 from . import validators as V
-from .common import make_dao
+from .common import make_dao, resolve_codes
 
 app = typer.Typer(no_args_is_help=True, help="财务类：专业财务 / 单项财务 / 股票·板块·市场交易数据")
 
@@ -17,7 +17,8 @@ app = typer.Typer(no_args_is_help=True, help="财务类：专业财务 / 单项�
 def query(
     ctx: typer.Context,
     kind: str = typer.Argument(..., help="数据种类: financial=专业财务 / gp-one=单项财务 / gpjy=股票交易数据 / bkjy=板块交易数据 / scjy=市场交易数据"),
-    codes: list[str] = typer.Argument(None, help="证券/板块代码（scjy 不需要）"),
+    codes: list[str] = typer.Argument(None, help="证券/板块代码（scjy 不需要）；或用 --codes-file"),
+    codes_file: str = typer.Option("", "--codes-file", help="代码列表文件（'-' 读 stdin）"),
     fields: str = typer.Option("", "--fields", help="字段筛选（逗号分隔，空=全部）"),
     start: str = typer.Option("", "--start", help="起始日期 YYYYMMDD"),
     end: str = typer.Option("", "--end", help="结束日期 YYYYMMDD"),
@@ -28,7 +29,10 @@ def query(
     if kind not in FinanceService.KINDS:
         raise ParamError(f"未知数据种类: {kind}，可选: {', '.join(FinanceService.KINDS)}")
     needs_codes = FinanceService.KINDS[kind][1]
-    code_list = V.stock_codes(list(codes)) if codes else []
+    if needs_codes:
+        code_list = resolve_codes(list(codes or []), codes_file, "证券/板块代码")
+    else:
+        code_list = []
     if needs_codes and not code_list:
         raise ParamError(f"{kind} 需要提供代码（scjy 市场交易数据不需要）")
     if not needs_codes and code_list:

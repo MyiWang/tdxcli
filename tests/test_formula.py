@@ -149,9 +149,9 @@ class TestValidators:
         with pytest.raises(ParamError):
             V.xsflag(9)
 
-    def test_scan_limit(self):
-        with pytest.raises(ParamError):
-            V.scan_stock_limit([f"60000{i}.SH" for i in range(501)])
+    def test_scan_limit_removed(self):
+        # 500 只上限不再由 Controller 硬拒（Service 自动分批），校验器已删除
+        assert not hasattr(V, "scan_stock_limit")
 
 
 @pytest.fixture
@@ -196,10 +196,19 @@ class TestFormulaCli:
                                      "--args", "12,x"])
         assert exit_code(result) == 2
 
-    def test_scan_limit_enforced(self, fake_dao):
-        stocks = " ".join(f"60000{i}.SH" for i in range(501))
-        result = runner.invoke(app, ["formula", "scan", "UPN", *stocks.split()])
-        assert exit_code(result) == 2
+    def test_scan_over_500_auto_batches(self, fake_dao):
+        # 501 只 → 自动分 2 批调用并合并，不再硬拒
+        codes = [f"6000{i:02d}.SH" for i in range(1, 502)]
+        fake_dao["responses"] = [
+            {"ErrorId": "0", codes[0]: {"UP3": ["1"]}},
+            {"ErrorId": "0", codes[500]: {"UP3": ["0"]}},
+        ]
+        result = runner.invoke(app, ["formula", "scan", "UPN", *codes,
+                                     "--args", "3", "--kind", "xg"])
+        assert exit_code(result) == 0
+        assert len(fake_dao["dao"].calls) == 2
+        assert len(fake_dao["dao"].calls[0][1]["stock_list"]) == 500
+        assert len(fake_dao["dao"].calls[1][1]["stock_list"]) == 1
 
     def test_scan_ok(self, fake_dao):
         fake_dao["responses"] = [{"ErrorId": "0", "000001.SZ": {"UP3": ["1"]}}]

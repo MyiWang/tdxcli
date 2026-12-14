@@ -8,7 +8,7 @@ import typer
 
 from ..constants import DIVIDEND_TYPES, PERIODS
 from . import validators as V
-from .common import run_and_render
+from .common import resolve_codes, run_and_render
 
 app = typer.Typer(no_args_is_help=True, help="行情类：K线 / 快照 / 交易日 / 基本信息")
 
@@ -16,7 +16,8 @@ app = typer.Typer(no_args_is_help=True, help="行情类：K线 / 快照 / 交易
 @app.command("kline")
 def kline(
     ctx: typer.Context,
-    codes: list[str] = typer.Argument(..., help="证券代码（可多只，各自独立），如 688318.SH 600000.SZ"),
+    codes: list[str] = typer.Argument(None, help="证券代码（可多只）；或用 --codes-file"),
+    codes_file: str = typer.Option("", "--codes-file", help="代码列表文件（每行一个，# 注释）；'-' 读 stdin，绕开命令行长度限制"),
     period: str = typer.Option("1d", "--period", "-P", help=f"K线周期: {', '.join(PERIODS)}"),
     start: str = typer.Option("", "--start", help="起始日期 YYYYMMDD（空=不限制）"),
     end: str = typer.Option("", "--end", help="结束日期 YYYYMMDD（空=至今）"),
@@ -25,10 +26,10 @@ def kline(
     fields: str = typer.Option("", "--fields", help="字段筛选（逗号分隔），如 Open,High,Low,Close"),
     fill_data: bool = typer.Option(True, "--fill-data/--no-fill-data", help="多只股票取K线时是否向后填充空缺"),
 ):
-    """获取历史K线（get_market_data）。"""
+    """获取历史K线（get_market_data）。多股票自动分页聚合，数量不受命令行长度限制。"""
     params = {
         "field_list": V.field_list(fields),
-        "stock_list": V.stock_codes(list(codes)),
+        "stock_list": resolve_codes(list(codes or []), codes_file),
         "period": V.period(period),
         "start_time": V.date8(start, "--start"),
         "end_time": V.date8(end, "--end"),
@@ -43,12 +44,13 @@ def kline(
 @app.command("snapshot")
 def snapshot(
     ctx: typer.Context,
-    codes: list[str] = typer.Argument(..., help="证券代码（可多只）"),
+    codes: list[str] = typer.Argument(None, help="证券代码（可多只）；或用 --codes-file"),
+    codes_file: str = typer.Option("", "--codes-file", help="代码列表文件（'-' 读 stdin）"),
     fields: str = typer.Option("", "--fields", help="字段筛选（逗号分隔），空=全部"),
 ):
     """批量获取实时快照（get_market_snapshot_batch）。"""
     params = {
-        "stock_list": V.stock_codes(list(codes)),
+        "stock_list": resolve_codes(list(codes or []), codes_file),
         "field_list": V.field_list(fields),
     }
     run_and_render(ctx, "get_market_snapshot_batch", params, paged=True, title="实时快照",
