@@ -141,6 +141,14 @@ class TestListShape:
         assert headers == ["value"]
         assert rows == ["a", "b"]
 
+    def test_dict_list_long_table(self):
+        # formula_get_all 样本：[{acCode, acName, isSys}, ...]
+        raw = [{"acCode": "MA", "acName": "均线", "isSys": 1},
+               {"acCode": "MACD", "acName": "平滑异同平均线", "isSys": 1}]
+        headers, rows = R._tabular(raw, None)
+        assert headers == ["acCode", "acName", "isSys"]
+        assert rows[1] == ["MACD", "平滑异同平均线", 1]
+
     def test_table_scalar_rows_not_split_by_char(self, capsys):
         # 回归：tqcenter 通道交易日为标量列表，"20261210" 不得被逐字符拆成 8 列
         R.render(["20261210", "20261211"], "table")
@@ -154,7 +162,7 @@ class TestListShape:
         assert lines == ["value", "20261210", "20261211"]
 
     def test_unknown_shape_returns_none(self):
-        assert R._tabular([{"dicts": 1}], None) is None
+        assert R._tabular([1, {"mixed": 1}], None) is None  # 混合列表
         assert R._tabular(42, None) is None
 
 
@@ -231,7 +239,7 @@ class TestRenderOutput:
         assert len(lines) == 3
 
     def test_table_falls_back_to_json(self, capsys):
-        R.render([{"unknown": "shape"}], "table")
+        R.render([1, {"mixed": 1}], "table")  # 混合列表无法成表
         err = capsys.readouterr().err
         assert "JSON" in err
 

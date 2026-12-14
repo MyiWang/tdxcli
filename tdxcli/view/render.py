@@ -24,7 +24,10 @@ _LEADING_COLS = ("code", "idx")
 
 
 def render(raw: object, fmt: str, title: str = "", fields: list | None = None) -> None:
-    """把 rawdata 渲染到 stdout。fmt 非法视为程序错误（Controller 已校验）。"""
+    """把 rawdata 渲染到 stdout。fmt 非法视为程序错误（Controller 已校验）。
+
+    table 模式下长列表截断展示（JSON/CSV 保持无损）。
+    """
     if fmt == "json":
         _render_json(_jsonable(raw))
     elif fmt == "csv":
@@ -33,6 +36,10 @@ def render(raw: object, fmt: str, title: str = "", fields: list | None = None) -
         _render_table(raw, fields, title)
     else:
         raise ParamError(f"未知输出格式: {fmt}，可选: table/json/csv")
+
+
+# table 展示时列表单元格最多显示的元素数（超出部分以 …(+n) 标注）
+_TABLE_LIST_LIMIT = 8
 
 
 # ---------------------------------------------------------------- json
@@ -72,7 +79,7 @@ def _render_csv(raw: object, fields: list | None) -> None:
 
 
 def _render_table(raw: object, fields: list | None, title: str) -> None:
-    tab = _tabular(raw, fields)
+    tab = _tabular(raw, fields, list_limit=_TABLE_LIST_LIMIT)
     if tab is None:
         _fallback("表格", raw)
         return
@@ -87,31 +94,38 @@ def _render_table(raw: object, fields: list | None, title: str) -> None:
 
 
 def _fallback(what: str, raw: object) -> None:
+    sys.stdout.flush()
     print(f"[tdxcli] 该数据形状不支持{what}展示，已降级为 JSON 输出", file=sys.stderr)
     _render_json(_jsonable(raw))
 
 
-def _tabular(raw: object, fields: list | None):
+def _tabular(raw: object, fields: list | None, list_limit: int | None = None):
     """识别 rawdata 的常见形状，返回 (headers, rows)；不认识返回 None。
 
+    形状 0：{field: DataFrame}（tqcenter K线，轴方向自适应）
     形状 1：K线宽表 {"Value": {code: {field: [列数据...]}}}（docs/10 HTTP 样本）
     形状 2：逐股记录 {"Value": 或顶层 {code: {field: 标量或短列表}}}（快照批量样本）
-    形状 3：列式字典 {field: [列数据...], "ErrorId": "0"}（get_trading_dates 样本）
+    形状 3：列式字典 {field: [列数据...], "ErrorId": "0"}（交易日 / formula Value 内层样本）
     形状 4：扁平标量字典（get_stock_info / get_market_snapshot 样本）
     形状 5：标量列表
     """
-    global _last_raw
-    _last_raw = raw
-
     if isinstance(raw, dict):
-        value = raw.get("Value") if isinstance(raw.get("Value"), dict) else raw
+        inner = raw.get("Value")
+        if isinstance(inner, (list, tuple)):
+            # Value 包装的列表形状（HTTP formula_get_all: {"ErrorId":"0","Value":[{...}]}）
+            return _tabular(inner, fields, list_limit)
+        value = inner if isinstance(inner, dict) else raw
         tab = _df_kline_shape(value, fields)
         if tab is not None:
             return tab
         tab = _kline_shape(value, fields)
         if tab is not None:
             return tab
-        tab = _record_shape(value, fields)
+        tab = _record_shape(value, fields, list_limit=list_limit)
+        if tab is not None:
+            return tab
+        # formula 结果：{"ErrorId":"0","Value":{输出线名: [列数据...]}}（docs/08/06）
+        tab = _columnar_shape(value, fields)
         if tab is not None:
             return tab
         tab = _columnar_shape(raw, fields)
@@ -119,6 +133,15 @@ def _tabular(raw: object, fields: list | None):
             return tab
         return _scalar_dict_shape(raw, fields)
     if isinstance(raw, (list, tuple)):
+        # 字典列表（formula_get_all 样本 [{acCode, acName, isSys}, ...]）→ 长表
+        if raw and all(isinstance(v, dict) for v in raw):
+            headers: list = []
+            for item in raw:
+                for k in item:
+                    if k not in headers:
+                        headers.append(k)
+            rows = [[_compact(item.get(h), list_limit) for h in headers] for item in raw]
+            return headers, rows
         if raw and all(not isinstance(v, (dict, list)) for v in raw):
             return (["value"], list(raw))
     return None
@@ -203,7 +226,7 @@ def _kline_shape(value: dict, fields: list | None):
     return headers, rows
 
 
-def _record_shape(value: dict, fields: list | None):
+def _record_shape(value: dict, fields: list | None, list_limit: int | None = None):
     """形状 2：{code: {field: 标量或短列表}}。
 
     股票数 ≤2 时转置为「字段做行、股票做列」（窄终端友好）；更多时用长表。
@@ -223,10 +246,10 @@ def _record_shape(value: dict, fields: list | None):
     codes = list(value.keys())
     if len(codes) <= 2:
         headers = ["field"] + codes
-        rows = [[f] + [_compact(value[c].get(f)) for c in codes] for f in wanted]
+        rows = [[f] + [_compact(value[c].get(f), list_limit) for c in codes] for f in wanted]
     else:
         headers = ["code"] + wanted
-        rows = [[c] + [_compact(value[c].get(f)) for f in wanted] for c in codes]
+        rows = [[c] + [_compact(value[c].get(f), list_limit) for f in wanted] for c in codes]
     return headers, rows
 
 
@@ -261,6 +284,8 @@ _TECH_KEYS = frozenset({
     "has_more", "next_stock_page_index", "stock_page_index", "stock_page_count",
     "stock_page_size", "stock_total", "KlinePaged", "KlineTotal",
     "StockBatchPaged", "merged_pages", "id",
+    "has_more_stock_batch", "next_stock_batch_index", "stock_batch_count",
+    "stock_batch_end_index", "stock_batch_start_index",
 })
 
 
@@ -271,7 +296,10 @@ def _cell(columns: dict, field: str, idx: int):
     return col[idx]
 
 
-def _compact(value) -> str:
+def _compact(value, limit: int | None = None) -> str:
     if isinstance(value, (list, tuple)):
-        return "|".join(str(v) for v in value)
+        items = [str(v) for v in value]
+        if limit is not None and len(items) > limit:
+            return "|".join(items[:limit]) + f" …(+{len(items) - limit})"
+        return "|".join(items)
     return value

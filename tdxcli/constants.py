@@ -6,6 +6,18 @@ PERIODS = ("1m", "5m", "15m", "30m", "1h", "1d", "1w", "1mon", "1q", "1y")
 # 复权类型（docs/11 dividend_type）
 DIVIDEND_TYPES = ("none", "front", "back", "front_ratio", "back_ratio")
 
+# formula 域的复权类型为 int（docs/08：0不复权 1前复权 2后复权；by_src 另支持 3 等比前 4 等比后）
+DIVIDEND_TO_INT = {"none": 0, "front": 1, "back": 2, "front_ratio": 3, "back_ratio": 4}
+
+# 公式种类（docs/08 formula_type）
+FORMULA_KINDS = {"zb": 0, "xg": 1, "exp": 2}  # 技术指标 / 条件选股 / 专家系统
+FORMULA_KIND_NAMES = ("zb", "xg", "exp")
+
+# Service 预热引擎（docs/08 与 docs/14 实战纪律）：
+# count 必须 ≥ 公式最大参数周期，递归指标(MACD/KDJ/EMA 等)不建议低于 250
+WARMUP_DEFAULT = 250
+WARMUP_PARAM_MULTIPLIER = 2  # warmup 地板 = 最大参数 × 2（覆盖慢收敛递归指标）
+
 # 市场后缀（docs/11 市场类型表；Controller 只做格式校验，此处供提示与正则）
 MARKET_SUFFIXES = (
     "SZ", "SH", "BJ", "NQ", "SHO", "SZO", "HK", "US", "CSI", "CNI", "SSI",

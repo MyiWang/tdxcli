@@ -174,7 +174,26 @@ tdxcli call get_market_data --params-json '{"stock_list":["688318.SH"],"count":5
 ### 分期路线
 
 - **Phase 1（已完成）**：双通道骨架、config 命令、`call` 透传、market 域（kline/snapshot/trading-dates/stock-info）
-- **Phase 2**：formula 公式域 + Service 预热引擎（count ≥ 公式最大参数周期；递归指标默认 250）
+- **Phase 2（已完成）**：formula 公式域 + Service 预热引擎（indicator 单票两步预热编排 / scan 批量自动预热 count / run-src 源码 / list / info；实测 HTTP 网关同样支持 formula 方法）
 - **Phase 3**：finance 财务域、sector 板块读域、ETF/可转债
 - **Phase 4**：trade 只读查询域（资产/委托/持仓/历史成交；不下单）
+
+### 公式域示例（Phase 2）
+
+```bash
+tdxcli formula indicator MACD 688318.SH --args 12,26,9          # 单票指标（自动预热 250 根，双通道可用）
+tdxcli formula indicator MA 688318.SH --warmup 500              # 显式预热覆盖
+tdxcli formula scan UPN 688318.SH 000001.SZ 600519.SH --args 3 --kind xg --count 10   # 批量选股
+tdxcli formula run-src 'UP3:UPNDAY(CLOSE,3);' 688318.SH --count 100 --kind xg         # 临时源码
+tdxcli formula list                                             # 系统公式列表
+tdxcli formula info MACD                                        # 公式参数表（预热决策依据）
+```
+
+**预热纪律**（docs/08 + docs/14 实战）：count 必须 ≥ 公式最大参数周期，递归指标不低于 250。
+CLI 自动执行：显式 `--warmup` > 默认 250 > 地板（最大参数×2）。批量 scan 的 `--count` 缺省时同样走预热计算。
+
+**已知差异**（tdx 服务端行为，rawdata 忠实透传）：
+- 公式参数为空时部分公式线可能返回 null（如 MA 缺省 8 参数时 MA1），显式传 `--args` 可避免——建议总是显式传参；
+- 批量公式 `scan` 存在独立批次分页（`has_more_stock_batch`），Service 层已自动合并；
+- 条件选股（xg）只返回命中股票，未命中时结果为空属正常。
 

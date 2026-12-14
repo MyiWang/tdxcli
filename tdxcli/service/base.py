@@ -1,8 +1,10 @@
 """Service 层基类：rawdata 的业务语义翻译与分页编排。
 
 DAO 返回的 rawdata 不做数据加工；tdx 以数据形式返回错误（ErrorId 字段），
-这里统一翻译为 TdxBusinessError。股票分页（docs/10 响应含 has_more 等
-字段）由 Service 决定是否自动翻页合并。
+这里统一翻译为 TdxBusinessError。股票分页由 Service 决定是否自动翻页合并：
+- kline 类：has_more / next_stock_page_index（docs/10，每页 100 只）
+- 批量公式类：has_more_stock_batch / next_stock_batch_index（docs/08/12 实测）
+请求侧翻页参数官方未文档化，按对称命名传参，并以「页码必须前进」为护栏。
 """
 
 from ..constants import MAX_STOCK_PAGES
@@ -10,6 +12,15 @@ from ..dao.base import Dao
 from ..exceptions import TdxBusinessError
 
 _OK_ERROR_IDS = ("0", 0, None)
+
+# 分页响应中的技术性元数据键（合并股票数据时剔除）
+_PAGE_META_KEYS = frozenset({
+    "has_more", "next_stock_page_index", "stock_page_index", "stock_page_count",
+    "stock_page_size", "stock_total", "KlinePaged", "KlineTotal",
+    "StockBatchPaged", "has_more_stock_batch", "next_stock_batch_index",
+    "stock_batch_count", "stock_batch_end_index", "stock_batch_start_index",
+    "merged_pages",
+})
 
 
 class BaseService:
@@ -21,49 +32,63 @@ class BaseService:
         return self._checked(self.dao.post(method, params))
 
     def call_paged(self, method: str, params: dict) -> object:
-        """带股票分页聚合的调用。
-
-        docs/10 响应含 has_more / next_stock_page_index（每页默认 100 只）。
-        请求侧翻页参数官方未文档化，按对称命名 stock_page_index 传参，并以
-        「页码必须前进」为护栏，防止服务端忽略该参数导致死循环。
-        """
+        """带股票/批次分页聚合的调用（自动识别两种分页变体）。"""
         return self._checked(self._merge_pages(method, params, self.dao.post(method, params)))
 
     # ---------------------------------------------------------------- 内部
 
     def _merge_pages(self, method: str, params: dict, raw: object) -> object:
-        if not isinstance(raw, dict) or not raw.get("has_more"):
+        if not isinstance(raw, dict):
             return raw
-        page_index = raw.get("stock_page_index", 0)
-        pages = [raw]
+        if raw.get("has_more"):
+            return self._merge_by_page(method, params, raw, "stock_page",
+                                       has_more_key="has_more")
+        if raw.get("has_more_stock_batch"):
+            return self._merge_by_page(method, params, raw, "stock_batch",
+                                       has_more_key="has_more_stock_batch")
+        return raw
+
+    def _merge_by_page(self, method: str, params: dict, first: dict,
+                       kind: str, has_more_key: str) -> dict:
+        next_key = f"next_{kind}_index"
+        current = first
+        page_index = current.get(f"{kind}_index", 0)
+        pages = [current]
         for _ in range(MAX_STOCK_PAGES - 1):
-            nxt = raw.get("next_stock_page_index")
+            nxt = current.get(next_key)
             if not isinstance(nxt, int) or nxt <= page_index:
-                break
+                break  # 护栏：服务端忽略翻页参数（页码不前进）时终止
             page_index = nxt
-            raw = self.dao.post(method, {**params, "stock_page_index": page_index})
-            if not isinstance(raw, dict):
+            current = self.dao.post(method, {**params, f"{kind}_index": page_index})
+            if not isinstance(current, dict):
                 break
-            pages.append(raw)
-            if not raw.get("has_more"):
+            pages.append(current)
+            if not current.get(has_more_key):
                 break
         return self._merge_stock_pages(pages)
 
     @staticmethod
     def _merge_stock_pages(pages: list) -> dict:
-        """按 docs/10 响应结构合并各页：Value 按股票代码归并，分页元数据取末页。"""
+        """合并各页数据：Value 按股票代码归并；无 Value 时（批量公式）按顶层股票键归并。"""
         base = dict(pages[0])
         value = base.get("Value")
-        if not isinstance(value, dict):
-            return base
-        merged = dict(value)
-        for page in pages[1:]:
-            page_value = page.get("Value")
-            if isinstance(page_value, dict):
-                merged.update(page_value)
-        base["Value"] = merged
+        if isinstance(value, dict):
+            merged = dict(value)
+            for page in pages[1:]:
+                page_value = page.get("Value")
+                if isinstance(page_value, dict):
+                    merged.update(page_value)
+            base["Value"] = merged
+        else:
+            merged = {k: v for k, v in base.items() if k not in _PAGE_META_KEYS}
+            for page in pages[1:]:
+                for key, val in page.items():
+                    if key not in _PAGE_META_KEYS and key not in merged:
+                        merged[key] = val
+            base = {k: v for k, v in base.items() if k in _PAGE_META_KEYS}
+            base.update(merged)
         base["has_more"] = False
-        base["stock_page_index"] = pages[-1].get("stock_page_index")
+        base["has_more_stock_batch"] = False
         base["merged_pages"] = len(pages)
         return base
 

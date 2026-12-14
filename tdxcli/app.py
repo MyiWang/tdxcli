@@ -17,8 +17,7 @@ from typing import Optional
 import typer
 
 from .constants import CHANNELS, OUTPUT_FORMATS
-from .controller import validators as V
-from .controller import config_cmd, market
+from .controller import config_cmd, formula, market, validators as V
 from .controller.generic import call
 from .exceptions import TdxcliError
 
@@ -60,6 +59,7 @@ def _main_callback(
 
 app.add_typer(config_cmd.app, name="config")
 app.add_typer(market.app, name="market")
+app.add_typer(formula.app, name="formula")
 app.command(name="call")(call)
 
 
