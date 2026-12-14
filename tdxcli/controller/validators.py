@@ -85,6 +85,14 @@ def market(value: str) -> str:
     return v
 
 
+def digits(value: str, name: str) -> str:
+    """纯数字字符串（如 get_stock_list 的 market 分类号、板块代码等）。"""
+    v = value.strip()
+    if not v.isdigit():
+        raise ParamError(f"{name} 需为纯数字: {value!r}")
+    return v
+
+
 def url(value: str) -> str:
     v = value.strip()
     if not (v.startswith("http://") or v.startswith("https://")):

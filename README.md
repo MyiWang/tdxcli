@@ -175,8 +175,20 @@ tdxcli call get_market_data --params-json '{"stock_list":["688318.SH"],"count":5
 
 - **Phase 1（已完成）**：双通道骨架、config 命令、`call` 透传、market 域（kline/snapshot/trading-dates/stock-info）
 - **Phase 2（已完成）**：formula 公式域 + Service 预热引擎（indicator 单票两步预热编排 / scan 批量自动预热 count / run-src 源码 / list / info；实测 HTTP 网关同样支持 formula 方法）
-- **Phase 3**：finance 财务域、sector 板块读域、ETF/可转债
+- **Phase 3（已完成）**：finance 财务域（financial/gp-one/gpjy/bkjy/scjy）、sector 板块读域（stocks/list/members）、etf 域（trackzs/kzz）
 - **Phase 4**：trade 只读查询域（资产/委托/持仓/历史成交；不下单）
+
+### 财务 / 板块 / ETF 示例（Phase 3）
+
+```bash
+tdxcli sector stocks --market 23                      # 沪深300成份股（5=所有A股 / 27=中证2000 等）
+tdxcli sector list                                    # A股板块列表（--ds 扩展市场）
+tdxcli sector members 881355                          # 板块成份股
+tdxcli finance query gp-one 688318.SH --fields FN1    # 单项财务（字段为 tdx 系统码，见 docs/04）
+tdxcli finance query scjy --fields SC1,SC2,SC3 --start 20251201 --end 20251205  # 市场交易数据（--fields 必填）
+tdxcli etf trackzs 000016.SH                          # 跟踪上证50的 ETF 全列表
+tdxcli etf kzz 113050.SH                              # 可转债信息（需客户端已下载可转债数据包）
+```
 
 ### 公式域示例（Phase 2）
 
@@ -195,5 +207,7 @@ CLI 自动执行：显式 `--warmup` > 默认 250 > 地板（最大参数×2）�
 **已知差异**（tdx 服务端行为，rawdata 忠实透传）：
 - 公式参数为空时部分公式线可能返回 null（如 MA 缺省 8 参数时 MA1），显式传 `--args` 可避免——建议总是显式传参；
 - 批量公式 `scan` 存在独立批次分页（`has_more_stock_batch`），Service 层已自动合并；
-- 条件选股（xg）只返回命中股票，未命中时结果为空属正常。
+- 条件选股（xg）只返回命中股票，未命中时结果为空属正常；
+- `finance query scjy` 的 HTTP 网关适配有问题（ErrorId=10），需 tqcenter 通道（`tdxcli -C tqcenter ...`）；
+- `etf kzz` 需客户端先在盘后数据下载中下载可转债数据包，否则返回空/异常。
 
