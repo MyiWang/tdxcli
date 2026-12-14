@@ -176,7 +176,17 @@ tdxcli call get_market_data --params-json '{"stock_list":["688318.SH"],"count":5
 - **Phase 1（已完成）**：双通道骨架、config 命令、`call` 透传、market 域（kline/snapshot/trading-dates/stock-info）
 - **Phase 2（已完成）**：formula 公式域 + Service 预热引擎（indicator 单票两步预热编排 / scan 批量自动预热 count / run-src 源码 / list / info；实测 HTTP 网关同样支持 formula 方法）
 - **Phase 3（已完成）**：finance 财务域（financial/gp-one/gpjy/bkjy/scjy）、sector 板块读域（stocks/list/members）、etf 域（trackzs/kzz）
-- **Phase 4**：trade 只读查询域（资产/委托/持仓/历史成交；不下单）
+- **Phase 4（已完成）**：trade 只读查询域（资产/委托/持仓/历史成交；**不下单**——CLI 不封装 order_stock/cancel_order_stock）
+
+### 交易只读查询示例（Phase 4）
+
+```bash
+tdxcli trade query asset --account 80012873                        # 账户资产
+tdxcli trade query positions -a 80012873                           # 持仓
+tdxcli trade query orders -a 80012873 --cancelable-only            # 可撤委托
+tdxcli trade query history -a 80012873 --code 688318.SH            # 历史成交（按股票过滤）
+# 前提：资金账号已在通达信客户端登录；账号类型 --account-type STOCK/CREDIT/FUTURE/OPTION/HKUS
+```
 
 ### 财务 / 板块 / ETF 示例（Phase 3）
 

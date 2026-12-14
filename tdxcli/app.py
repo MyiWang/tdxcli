@@ -17,7 +17,16 @@ from typing import Optional
 import typer
 
 from .constants import CHANNELS, OUTPUT_FORMATS
-from .controller import config_cmd, etf, finance, formula, market, sector, validators as V
+from .controller import (
+    config_cmd,
+    etf,
+    finance,
+    formula,
+    market,
+    sector,
+    trade,
+    validators as V,
+)
 from .controller.generic import call
 from .exceptions import TdxcliError
 
@@ -63,6 +72,7 @@ app.add_typer(formula.app, name="formula")
 app.add_typer(finance.app, name="finance")
 app.add_typer(sector.app, name="sector")
 app.add_typer(etf.app, name="etf")
+app.add_typer(trade.app, name="trade")
 app.command(name="call")(call)
 
 
