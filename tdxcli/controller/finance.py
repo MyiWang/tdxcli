@@ -19,7 +19,7 @@ def query(
     kind: str = typer.Argument(..., help="数据种类: financial=专业财务 / gp-one=单项财务 / gpjy=股票交易数据 / bkjy=板块交易数据 / scjy=市场交易数据"),
     codes: list[str] = typer.Argument(None, help="证券/板块代码（scjy 不需要）；或用 --codes-file"),
     codes_file: str = typer.Option("", "--codes-file", help="代码列表文件（'-' 读 stdin）"),
-    fields: str = typer.Option("", "--fields", help="字段筛选（逗号分隔，空=全部）"),
+    fields: str = typer.Option("", "--fields", help="字段筛选（逗号分隔）；scjy 必填（如 SC1,SC2）。字段码字典见仓库 docs/04（GP/FN/GO/BK/SC 码→中文说明）"),
     start: str = typer.Option("", "--start", help="起始日期 YYYYMMDD"),
     end: str = typer.Option("", "--end", help="结束日期 YYYYMMDD"),
     report_type: str = typer.Option("report_time", "--report-type", help="专业财报期类型（默认 report_time）"),

@@ -45,6 +45,19 @@ tdxcli 封装了通达信 TdxQuant（tqcenter）的约 80 个数据能力，MVC 
 | `trade query <asset/orders/positions/history> -a <账号>` | 账户只读查询 | `--account-type` `--code` `--cancelable-only` |
 | `call <method> [-p k=v] [--params-json -]` | 透传任意 tq.* 函数（兜底一切） | 未封装能力用它，签名见仓库 docs/ |
 
+## 参考字典（按需读取，别背）
+
+以下查询型知识放 references/，需要时再读（文件较大，避免无谓加载）：
+
+- **`references/finance-fields.md`** — finance 域全部 635 个字段码字典
+  （FN 专业财务 478 / GP 股票交易 52 / GO 个股单项 48 / SC 市场交易 42 / BK 板块交易 15，码→中文说明）。
+  **触发条件**：要用 `finance query` 而不确定字段码（如用户要"每股净资产"→ FN4、"融资余额"→ SC01），
+  或返回结果里的字段码需要解释给人听时。
+- **`references/constants.md`** — 常量枚举：市场后缀 30 个、period、dividend 映射、
+  sector 分类号、板块 domain、交易常量。
+  **触发条件**：不确定某代码属于哪个市场后缀、用户报了分类名要转 `--market` 数字
+  （如"中证2000成份股"→ 27）、或解读返回数据里的复权因子/后缀含义时。
+
 ## 典型配方
 
 **取最近 N 日收盘价（程序消费 → JSON；Excel → CSV）：**

@@ -23,7 +23,7 @@ def kline(
     end: str = typer.Option("", "--end", help="结束日期 YYYYMMDD（空=至今）"),
     count: int = typer.Option(-1, "--count", "-c", help="每只证券返回条数；-1=全量（前复权对比需全量）"),
     dividend: str = typer.Option("none", "--dividend", "-d", help=f"复权类型: {', '.join(DIVIDEND_TYPES)}"),
-    fields: str = typer.Option("", "--fields", help="字段筛选（逗号分隔），如 Open,High,Low,Close"),
+    fields: str = typer.Option("", "--fields", help="字段筛选（逗号分隔），如 Date,Open,High,Low,Close,Volume,Amount"),
     fill_data: bool = typer.Option(True, "--fill-data/--no-fill-data", help="多只股票取K线时是否向后填充空缺"),
 ):
     """获取历史K线（get_market_data）。多股票自动分页聚合，数量不受命令行长度限制。"""
