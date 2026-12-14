@@ -3,9 +3,9 @@
 import typer
 
 from ..service.etf_service import EtfService
-from ..view.render import render
+from ..view.render import render  # noqa: F401
 from . import validators as V
-from .common import make_dao
+from .common import emit, make_dao
 
 app = typer.Typer(no_args_is_help=True, help="ETF/可转债类：跟踪指数 ETF 信息 / 可转债信息")
 
@@ -22,7 +22,7 @@ def trackzs(
         raw = EtfService(dao).trackzs(zs_code=zs_code)
     finally:
         dao.close()
-    render(raw, ctx.obj.format, title=f"跟踪 {zs_code} 的 ETF")
+    emit(ctx, raw, title=f"跟踪 {zs_code} 的 ETF")
 
 
 @app.command("kzz")
@@ -39,4 +39,4 @@ def kzz(
         raw = EtfService(dao).kzz(stock_code=stock_code, field_list=field_list)
     finally:
         dao.close()
-    render(raw, ctx.obj.format, title=f"可转债 {stock_code}", fields=field_list)
+    emit(ctx, raw, title=f"可转债 {stock_code}", fields=field_list)

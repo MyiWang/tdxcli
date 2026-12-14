@@ -45,6 +45,7 @@ class RuntimeOptions:
     url: Optional[str]
     timeout: Optional[float]
     format: str
+    output: Optional[str] = None
 
 
 @app.callback()
@@ -54,6 +55,7 @@ def _main_callback(
     url: Optional[str] = typer.Option(None, "--url", help="即席覆盖 HTTP JSON-RPC 地址"),
     timeout: Optional[float] = typer.Option(None, "--timeout", help="即席覆盖 HTTP 超时（秒）"),
     fmt: str = typer.Option("table", "--format", "-f", help=f"输出格式: {'|'.join(OUTPUT_FORMATS)}"),
+    output: Optional[str] = typer.Option(None, "--output", "-o", help="输出到文件（格式跟 --format；csv 用 utf-8-sig，Excel 直开不乱码）"),
 ):
     """通达信 TdxQuant 命令行工具。"""
     if channel is not None:
@@ -63,7 +65,8 @@ def _main_callback(
     if timeout is not None:
         V.timeout(timeout)
     V.fmt(fmt)
-    ctx.obj = RuntimeOptions(channel=channel, url=url, timeout=timeout, format=fmt)
+    ctx.obj = RuntimeOptions(channel=channel, url=url, timeout=timeout,
+                             format=fmt, output=output)
 
 
 app.add_typer(config_cmd.app, name="config")

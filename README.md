@@ -169,7 +169,17 @@ tdxcli call get_market_data --params-json '{"stock_list":["688318.SH"],"count":5
                                                                       # 透传任意 tq.* 函数（兜底全部 80 个）
 ```
 
-全局 `--format table|json|csv`（JSON 为服务端原始数据无损输出）；退出码：0 成功 / 1 tdx 业务错误 / 2 参数错误 / 3 连接失败。
+全局 `--format table|json|csv`（JSON 为服务端原始数据无损输出，**`--fields` 过滤只作用于 table/csv**）；退出码：0 成功 / 1 tdx 业务错误 / 2 参数错误 / 3 连接失败。
+
+### 字段过滤与输出到文件
+
+```bash
+tdxcli market kline 688318.SH --count 5 --fields Date,Close          # 只输出这两列（table/csv）
+tdxcli --format csv -o kline.csv market kline 688318.SH --count 20   # 落盘 CSV（utf-8-sig，Excel 直开不乱码）
+tdxcli --format json -o kline.json market kline 688318.SH --count 20 # 落盘 JSON（无损，含全部字段）
+# 注意：--output/-o 是全局选项，需写在子命令之前；输出格式永远跟 --format（默认 table），
+# 文件扩展名不决定格式；落盘时 stdout 保持干净（便于管道复用），表格落盘用固定宽度防截断。
+```
 
 ### 分期路线
 

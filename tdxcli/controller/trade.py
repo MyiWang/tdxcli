@@ -7,9 +7,9 @@
 import typer
 
 from ..service.trade_service import ACCOUNT_TYPES, TradeService
-from ..view.render import render
+from ..view.render import render  # noqa: F401
 from . import validators as V
-from .common import make_dao
+from .common import emit, make_dao
 
 app = typer.Typer(no_args_is_help=True, help="交易类：资产/委托/持仓/历史成交 只读查询（不含下单）")
 
@@ -20,7 +20,7 @@ def _run(ctx: typer.Context, service_fn, title: str) -> None:
         raw = service_fn(TradeService(dao))
     finally:
         dao.close()
-    render(raw, ctx.obj.format, title=title)
+    emit(ctx, raw, title=title)
 
 
 @app.command("query")

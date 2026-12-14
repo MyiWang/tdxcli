@@ -10,9 +10,9 @@ import typer
 from ..constants import DIVIDEND_TYPES, PERIODS
 from ..exceptions import ParamError
 from ..service.formula_service import FormulaService, resolve_warmup
-from ..view.render import render
+from ..view.render import render  # noqa: F401
 from . import validators as V
-from .common import make_dao, resolve_codes
+from .common import emit, make_dao, resolve_codes
 
 app = typer.Typer(no_args_is_help=True, help="公式类：指标计算 / 批量扫描 / 源码运行 / 公式管理")
 
@@ -23,7 +23,7 @@ def _run(ctx: typer.Context, service_fn, title: str, fields: list | None = None)
         raw = service_fn(FormulaService(dao))
     finally:
         dao.close()
-    render(raw, ctx.obj.format, title=title, fields=fields)
+    emit(ctx, raw, title=title, fields=fields)
 
 
 @app.command("indicator")

@@ -18,6 +18,12 @@ def make_dao(ctx):
     return create_dao(channel=opts.channel, url=opts.url, timeout=opts.timeout)
 
 
+def emit(ctx, raw: object, title: str = "", fields: list | None = None) -> None:
+    """全部命令的统一输出出口：按全局 --format / --output 渲染。"""
+    render(raw, ctx.obj.format, title=title, fields=fields,
+           output=getattr(ctx.obj, "output", None))
+
+
 def run_and_render(ctx, method: str, params: dict, paged: bool = True, title: str = "",
                    fields: list | None = None) -> None:
     dao = make_dao(ctx)
@@ -26,7 +32,7 @@ def run_and_render(ctx, method: str, params: dict, paged: bool = True, title: st
         raw = service.call_paged(method, params) if paged else service.call(method, params)
     finally:
         dao.close()
-    render(raw, ctx.obj.format, title=title, fields=fields)
+    emit(ctx, raw, title=title, fields=fields)
 
 
 def read_codes(source: str) -> list:

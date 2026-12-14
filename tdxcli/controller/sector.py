@@ -4,9 +4,9 @@ import typer
 
 from ..exceptions import ParamError
 from ..service.sector_service import SectorService
-from ..view.render import render
+from ..view.render import render  # noqa: F401
 from . import validators as V
-from .common import make_dao
+from .common import emit, make_dao
 
 app = typer.Typer(no_args_is_help=True, help="板块类：分类成份股 / 板块列表 / 板块成份股（只读）")
 
@@ -28,7 +28,7 @@ def stocks(
         raw = _call(SectorService(dao))
     finally:
         dao.close()
-    render(raw, ctx.obj.format, title=f"分类成份股 market={market}")
+    emit(ctx, raw, title=f"分类成份股 market={market}")
 
 
 @app.command("list")
@@ -47,7 +47,7 @@ def list_sectors(
         raw = _call(SectorService(dao))
     finally:
         dao.close()
-    render(raw, ctx.obj.format, title="扩展市场板块列表" if ds else "A股板块列表")
+    emit(ctx, raw, title="扩展市场板块列表" if ds else "A股板块列表")
 
 
 @app.command("members")
@@ -70,4 +70,4 @@ def members(
         raw = _call(SectorService(dao))
     finally:
         dao.close()
-    render(raw, ctx.obj.format, title=f"板块 {block_code} 成份股")
+    emit(ctx, raw, title=f"板块 {block_code} 成份股")

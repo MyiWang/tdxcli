@@ -8,7 +8,7 @@ import typer
 from ..exceptions import ParamError
 from ..service.finance_service import FinanceService
 from . import validators as V
-from .common import make_dao, resolve_codes
+from .common import emit, make_dao, resolve_codes
 
 app = typer.Typer(no_args_is_help=True, help="财务类：专业财务 / 单项财务 / 股票·板块·市场交易数据")
 
@@ -53,5 +53,5 @@ def query(
         raw = _call(FinanceService(dao))
     finally:
         dao.close()
-    from ..view.render import render
-    render(raw, ctx.obj.format, title=f"财务数据 {kind}", fields=field_list)
+    from ..view.render import render  # noqa: F401
+    emit(ctx, raw, title=f"财务数据 {kind}", fields=field_list)

@@ -23,19 +23,40 @@ console = Console()
 _LEADING_COLS = ("code", "idx")
 
 
-def render(raw: object, fmt: str, title: str = "", fields: list | None = None) -> None:
-    """把 rawdata 渲染到 stdout。fmt 非法视为程序错误（Controller 已校验）。
+def render(raw: object, fmt: str, title: str = "", fields: list | None = None,
+           output: str | None = None) -> None:
+    """把 rawdata 渲染到 stdout 或 output 指定的文件。
 
-    table 模式下长列表截断展示（JSON/CSV 保持无损）。
+    - fmt 非法视为程序错误（Controller 已校验）；
+    - table 模式下长列表截断展示（JSON/CSV 保持无损）；
+    - output 非空时写入文件：csv 用 utf-8-sig（Excel 直开不乱码），其余 utf-8；
+      表格落盘时用固定宽度渲染，避免按终端宽度截断列。
     """
-    if fmt == "json":
-        _render_json(_jsonable(raw))
-    elif fmt == "csv":
-        _render_csv(raw, fields)
-    elif fmt == "table":
-        _render_table(raw, fields, title)
-    else:
+    if fmt not in ("json", "csv", "table"):
         raise ParamError(f"未知输出格式: {fmt}，可选: table/json/csv")
+    if output:
+        try:
+            if fmt == "csv":
+                f = open(output, "w", encoding="utf-8-sig", newline="")
+            else:
+                f = open(output, "w", encoding="utf-8", newline="\n")
+        except OSError as exc:
+            raise ParamError(f"无法打开输出文件 {output}: {exc}")
+        with f:
+            _write(raw, fmt, f, file_console=Console(file=f, width=300),
+                   title=title, fields=fields)
+    else:
+        _write(raw, fmt, sys.stdout, file_console=console, title=title, fields=fields)
+
+
+def _write(raw: object, fmt: str, out, file_console: Console,
+           title: str, fields: list | None) -> None:
+    if fmt == "json":
+        _render_json(_jsonable(raw), out)
+    elif fmt == "csv":
+        _render_csv(raw, fields, out)
+    else:
+        _render_table(raw, fields, title, out, file_console)
 
 
 # table 展示时列表单元格最多显示的元素数（超出部分以 …(+n) 标注）
@@ -58,19 +79,19 @@ def _jsonable(raw: object) -> object:
     return str(raw)
 
 
-def _render_json(data: object) -> None:
-    print(json.dumps(data, ensure_ascii=False, indent=2, default=str))
+def _render_json(data: object, out=None) -> None:
+    print(json.dumps(data, ensure_ascii=False, indent=2, default=str), file=out)
 
 
 # ---------------------------------------------------------------- csv / table
 
-def _render_csv(raw: object, fields: list | None) -> None:
+def _render_csv(raw: object, fields: list | None, out=None) -> None:
     tab = _tabular(raw, fields)
     if tab is None:
-        _fallback("CSV", raw)
+        _fallback("CSV", raw, out)
         return
     headers, rows = tab
-    writer = csv.writer(sys.stdout, lineterminator="\n")
+    writer = csv.writer(out or sys.stdout, lineterminator="\n")
     writer.writerow(headers)
     for row in rows:
         # 标量列表形状的行本身是标量（如交易日字符串），writerow 会逐字符拆开
@@ -78,10 +99,11 @@ def _render_csv(raw: object, fields: list | None) -> None:
         writer.writerow(["" if v is None else v for v in cells])
 
 
-def _render_table(raw: object, fields: list | None, title: str) -> None:
+def _render_table(raw: object, fields: list | None, title: str,
+                  out=None, file_console: Console | None = None) -> None:
     tab = _tabular(raw, fields, list_limit=_TABLE_LIST_LIMIT)
     if tab is None:
-        _fallback("表格", raw)
+        _fallback("表格", raw, out)
         return
     headers, rows = tab
     table = Table(title=title or None, show_lines=False)
@@ -90,13 +112,15 @@ def _render_table(raw: object, fields: list | None, title: str) -> None:
     for row in rows:
         cells = row if isinstance(row, (list, tuple)) else [row]  # 同上，防逐字符拆列
         table.add_row(*[str("" if v is None else v) for v in cells])
-    console.print(table)
+    target = file_console if out is not None and out is not sys.stdout else console
+    target.print(table)
 
 
-def _fallback(what: str, raw: object) -> None:
-    sys.stdout.flush()
+def _fallback(what: str, raw: object, out=None) -> None:
+    if out is None or out is sys.stdout:
+        sys.stdout.flush()
     print(f"[tdxcli] 该数据形状不支持{what}展示，已降级为 JSON 输出", file=sys.stderr)
-    _render_json(_jsonable(raw))
+    _render_json(_jsonable(raw), out)
 
 
 def _tabular(raw: object, fields: list | None, list_limit: int | None = None):
