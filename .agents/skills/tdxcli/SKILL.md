@@ -47,16 +47,25 @@ tdxcli 封装了通达信 TdxQuant（tqcenter）的约 80 个数据能力，MVC 
 
 ## 参考字典（按需读取，别背）
 
-以下查询型知识放 references/，需要时再读（文件较大，避免无谓加载）：
+以下查询型知识放 references/，按需读对应的一份，不要全量加载：
 
-- **`references/finance-fields.md`** — finance 域全部 635 个字段码字典
-  （FN 专业财务 478 / GP 股票交易 52 / GO 个股单项 48 / SC 市场交易 42 / BK 板块交易 15，码→中文说明）。
-  **触发条件**：要用 `finance query` 而不确定字段码（如用户要"每股净资产"→ FN4、"融资余额"→ SC01），
-  或返回结果里的字段码需要解释给人听时。
-- **`references/constants.md`** — 常量枚举：市场后缀 30 个、period、dividend 映射、
-  sector 分类号、板块 domain、交易常量。
-  **触发条件**：不确定某代码属于哪个市场后缀、用户报了分类名要转 `--market` 数字
-  （如"中证2000成份股"→ 27）、或解读返回数据里的复权因子/后缀含义时。
+**finance 字段码字典 `references/finance/<kind>.md`**（码→中文说明），
+用户要的数据类型与文件的映射：
+
+| 用户要的数据（举例） | 读哪份 | 规模 |
+|---|---|---|
+| 每股收益 / 净资产 / 利润表 / 资产负债表 / 现金流 | `finance/financial.md` | FN 478 |
+| 股东人数 / 龙虎榜 / 融资融券明细 / 大宗交易 / 陆股通持股 | `finance/gpjy.md` | GP 52 |
+| 发行价 / 业绩预告（个股单项） | `finance/gp-one.md` | GO 48 |
+| 板块市盈率 / 市净率 / 总市值 | `finance/bkjy.md` | BK 15 |
+| 全市场融资余额 / 涨停家数 / 北向资金（需 tqcenter 通道） | `finance/scjy.md` | SC 42 |
+
+返回结果里的字段码需要向用户解释时，也按域读对应文件。
+
+**`references/constants.md`** — 常量枚举：市场后缀 30 个、period、dividend 映射、
+sector 分类号、板块 domain、交易常量。
+**触发条件**：不确定某代码属于哪个市场后缀、用户报了分类名要转 `--market` 数字
+（如"中证2000成份股"→ 27）、或解读返回数据里的复权因子/后缀含义时。
 
 ## 典型配方
 
