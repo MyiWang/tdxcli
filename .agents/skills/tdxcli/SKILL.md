@@ -62,10 +62,14 @@ tdxcli 封装了通达信 TdxQuant（tqcenter）的约 80 个数据能力，MVC 
 
 返回结果里的字段码需要向用户解释时，也按域读对应文件。
 
-**`references/constants.md`** — 常量枚举：市场后缀 30 个、period、dividend 映射、
-sector 分类号、板块 domain、交易常量。
-**触发条件**：不确定某代码属于哪个市场后缀、用户报了分类名要转 `--market` 数字
-（如"中证2000成份股"→ 27）、或解读返回数据里的复权因子/后缀含义时。
+**常量枚举 `references/constants/<场景>.md`**（按场景读对应一份）：
+
+| 场景 | 读哪份 | 内容 |
+|---|---|---|
+| 不确定代码后缀 / 后缀写错返空排查 | `constants/market-suffix.md` | 30 个后缀 + 常见错误（600xxx 属 SH） |
+| 取K线/算指标，要确认周期或复权口径 | `constants/kline-params.md` | period 枚举、dividend str↔int 映射、ForwardFactor 注意 |
+| 板块 / 成份股 / 分类查询 | `constants/sector-classification.md` | sector 分类号（中证2000→27）、板块 domain |
+| 透传交易类函数（罕见） | `constants/trade-constants.md` | order_type / price_type / account_type |
 
 ## 典型配方
 
