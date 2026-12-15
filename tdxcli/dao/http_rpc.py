@@ -5,11 +5,26 @@ POST {url}，body: {"id": N, "method": "<函数名>", "params": {...}}
 
 局域网备注（2026-12-14 实测）：客户端 17709 仅绑定 127.0.0.1；远程访问需
 portproxy/SSH 隧道转发后配置自定义 url。
+
+代理备注（2026-12-15 实测）：系统开 TUN/全局代理时，loopback 请求也会被代理
+截胡——客户端未监听时本应报"连接拒绝"，却被代理代答成 502，误导诊断。因此
+目标为 loopback 时禁用一切代理（trust_env=False），直连才能给出真实错误。
 """
 
 import httpx
 
 from ..exceptions import RpcConnectionError
+
+_LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
+
+
+def _is_loopback(url: str) -> bool:
+    """URL 的 host 是否指向本机（是则禁用代理，避免 TUN/全局代理截胡）。"""
+    try:
+        host = httpx.URL(url).host
+    except Exception:  # noqa: BLE001 - 解析失败按非 loopback 处理
+        return False
+    return (host or "").lower() in _LOOPBACK_HOSTS
 
 
 class HttpRpcDao:
@@ -19,6 +34,7 @@ class HttpRpcDao:
         self._url = url
         self._timeout = timeout
         self._transport = transport
+        self._trust_env = not _is_loopback(url)
         self._client: httpx.Client | None = None
         self._next_id = 0
 
@@ -52,5 +68,6 @@ class HttpRpcDao:
 
     def _ensure_client(self) -> httpx.Client:
         if self._client is None:
-            self._client = httpx.Client(timeout=self._timeout, transport=self._transport)
+            self._client = httpx.Client(timeout=self._timeout, transport=self._transport,
+                                        trust_env=self._trust_env)
         return self._client

@@ -88,3 +88,18 @@ def stock_info(
     }
     run_and_render(ctx, "get_stock_info", params, paged=False, title="证券基本信息",
                    fields=params["field_list"])
+
+
+@app.command("more-info")
+def more_info(
+    ctx: typer.Context,
+    code: str = typer.Argument(..., help="证券代码（单只；批量可用 call get_more_info_batch）"),
+    fields: str = typer.Option("", "--fields", help="字段筛选（逗号分隔），空=全部（130+ 字段）"),
+):
+    """获取证券更多信息（get_more_info）：52周高低/估值/市值/涨跌停/连板/重要日期等。"""
+    params = {
+        "stock_code": V.stock_code(code),
+        "field_list": V.field_list(fields),
+    }
+    run_and_render(ctx, "get_more_info", params, paged=False, title="证券更多信息",
+                   fields=params["field_list"])

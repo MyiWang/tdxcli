@@ -24,8 +24,10 @@ tdxcli 封装了通达信 TdxQuant（tqcenter）的约 80 个数据能力，MVC 
 6. **预热自动，不要手动拼 count**：`formula indicator/scan` 的 count 默认走预热引擎
    （默认 250 根、不低于公式最大参数×2）。输出出现 null 线时，先检查是否显式传了 `--args`——
    公式参数为空时部分公式线可能为 null（服务端行为），显式 `--args 5,10,20,60` 可解。
-7. **trade 域只读**：CLI 不封装下单/撤单。需要下单是超出本工具边界的请求，明确告知用户。
-8. **数据可得性依赖客户端**：盘后数据下载决定 K线范围；可转债/财务数据需客户端下载数据包。
+7. **选命令前先查 references/data-capability.md**：52周高低/估值/市值/连板统计/解禁日期等
+   都有直接命令（多为 `market more-info`），能取数就不要拉 K 线自算。
+8. **trade 域只读**：CLI 不封装下单/撤单。需要下单是超出本工具边界的请求，明确告知用户。
+9. **数据可得性依赖客户端**：盘后数据下载决定 K线范围；可转债/财务数据需客户端下载数据包。
 
 ## 命令地图
 
@@ -34,7 +36,8 @@ tdxcli 封装了通达信 TdxQuant（tqcenter）的约 80 个数据能力，MVC 
 | `market kline <codes>...` | 历史 K 线（自动分页聚合） | `--period 1d` `--count -1` `--dividend front` `--fields` `--codes-file` |
 | `market snapshot <codes>...` | 实时快照批量 | `--fields` `--codes-file` |
 | `market trading-dates` | 交易日列表 | `--count N` |
-| `market stock-info <code>` | 证券基本信息（单只） | `--fields` |
+| `market stock-info <code>` | 证券基本信息：名称/股本/上市日期/行业（单只） | `--fields` |
+| `market more-info <code>` | 证券更多信息：**52周高低**/估值PE·PB/市值/多周期涨幅/涨跌停/连板/解禁等重要日期（130+字段） | `--fields` |
 | `formula indicator <NAME> <code>` | 单票指标（自动预热两步编排） | `--args "12,26,9"` `--kind zb/xg/exp` `--warmup` |
 | `formula scan <NAME> <codes>...` | 批量公式（>500 自动分批） | 同上 + `--codes-file` `--return-count` `--return-date` |
 | `formula run-src '<src>'` | 临时公式源码批量计算 | `--kind` `--codes-file` |
@@ -48,6 +51,10 @@ tdxcli 封装了通达信 TdxQuant（tqcenter）的约 80 个数据能力，MVC 
 ## 参考字典（按需读取，别背）
 
 以下查询型知识放 references/，按需读对应的一份，不要全量加载：
+
+**`references/data-capability.md`（选路径的入口，优先读）** — 数据能力索引：
+用户要的数据 → 命令与字段的映射（52周高低/估值/市值/涨跌停/连板/重要日期等高频需求），
+以及哪些数据没有直接命令只能自算。**决定用哪个命令前先读它，避免绕路自算**。
 
 **finance 字段码字典 `references/finance/<kind>.md`**（码→中文说明），
 用户要的数据类型与文件的映射：

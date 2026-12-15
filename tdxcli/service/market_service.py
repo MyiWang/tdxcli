@@ -44,3 +44,13 @@ class MarketService(BaseService):
             "stock_code": stock_code,
             "field_list": list(field_list or []),
         })
+
+    def more_info(self, *, stock_code: str, field_list: list | None = None) -> object:
+        """证券更多信息（get_more_info，130+ 字段：52周高低/估值/市值/涨跌停/连板/重要日期）。
+
+        get_more_info / get_stock_info 是两个互补的字段集，不是包含关系。
+        """
+        return self.call("get_more_info", {
+            "stock_code": stock_code,
+            "field_list": list(field_list or []),
+        })
