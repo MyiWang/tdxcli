@@ -19,7 +19,7 @@
 
 | 方法 | 用途 | 关键参数 | 返回要点 | http | 副作用 | 专用命令 |
 |---|---|---|---|---|---|---|
-| get_divid_factors | 分红送配历史（除权除息、配股、送转），只支持沪深京 | stock_code*、start_time、end_time | http 是列式 `{Date[…], Type[…], Value[[红利,配股价,送转,配股]…], ErrorId}`，与 Python 版 DataFrame 形状不同 | ✓ | 只读 | — |
+| get_divid_factors | 分红送配历史（除权除息、配股、送转），只支持沪深京 | stock_code*、start_time、end_time | http 是列式 `{Date[…], Type[…], Value[[红利,配股价,送转,配股]…], ErrorId}`，与 Python 版 DataFrame 形状不同；Date 是 `YYYYMMDD`，数值按每 10 股口径，Type：1 除权除息 / 11 扩缩股 / 15 重新调整 | ✓ | 只读 | — |
 | get_market_snapshot | 单只证券实时快照（不批量） | stock_code*、field_list | 顶层扁平字段字典，含五档 Buyp/Buyv/Sellp/Sellv 数组 | ✓ | 只读 | — |
 | get_ipo_info | 今天及以后的新股/新发债申购信息；ipo_type 0 新股、1 新发债、2 全部，ipo_date 0 今天、1 今天及以后 | ipo_type、ipo_date | `{ErrorId, Value: [{Code, Name, SGDate, SGPrice, SGCode, MaxSG, PE_Issue}]}` | ✓ | 只读 | — |
 | get_relation | 个股所属板块（行业/地区/概念/风格/指数），查个股归哪个板块最快 | stock_code* | `{ErrorId, Value: [{BlockCode, BlockName, BlockType, GPNume}]}` | ✓ | 只读 | — |
@@ -35,6 +35,7 @@
 
 - 以上 16 个方法全部实测 http 网关支持（`✓`）。批量类返回带 `StockBatchPaged` 分页元数据；`call` 只取第一页，超 400 只要自己带 `stock_batch_start_index` 续页（专用命令已自动合并）。
 - `get_divid_factors` 复现命令：`tdxcli -f json call get_divid_factors --params-json '{"stock_code": "688318.SH", "start_time": "", "end_time": ""}'`。返回三列式，`Value` 内每行是 `[红利, 配股价, 送转比例, 配股]` 四元数组，与官方文档 DataFrame 样本（列名 Type/Bonus/AllotPrice/ShareBonus/Allotment）形状不同。
+- `get_divid_factors` 数值是**每 10 股**口径（`Bonus=6.0` 即 10 派 6 元，实测与公开分红史一致）；返回**含已公告但尚未除权的预案行**（实测在除权日前一天能查到次日的 10 派 1 记录），解读时按 `Date` 与今天比较区分已实施/预案。
 - **`get_zdt_data` 本机不可用于判断涨跌停**：对一个当天含 13 只涨停股的 2000 只股票池实测，`ZDTStatusNow` 全部是 `0`（接口不报错，可能需要短线宝权限）。判断涨停改用 `get_more_info_batch` 的 `FCAmo > 0`（官方口径），或用系统选股公式 `C128` 跑 `formula scan --kind xg --args 1`（实测两者基本一致）。
 - `get_gb_info` / `get_gb_info_by_date` 的股本数值是股（如 256119472.0），不是文档表格里写的万股口径；官方 get_stock_info 里 `J_zgb` 才是万股。
 - `get_market_snapshot_batch` 返回的每只记录没有 `RefreshTime` 字段（官方文档已注明 tq 版如此）。

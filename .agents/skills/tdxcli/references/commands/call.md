@@ -104,8 +104,9 @@ tdxcli -f json -C tqcenter call get_version     # 正常返回
   传 401 只代码，`stock_total` 是 401、`Value` 只有 400 只、`has_more_stock_batch` 为 `true`、
   `next_stock_batch_index` 为 400，且没有 `merged_pages` 键。要剩余部分自己带上翻页参数重发：
   批量类传 `stock_batch_start_index`（取响应的 `next_stock_batch_index`），K线传 `stock_page_index`；
-  实测带 `stock_batch_start_index=400` 重发能取回第 401 只。`market kline`、`market snapshot` 等
-  专用命令已自动合并分页，没有这个问题。
+  实测带 `stock_batch_start_index=400` 重发能取回第 401 只。**重发时 `stock_list` 必须还是那份全量列表**——
+  服务端按下标切片，传「当批切片 + start_index」不报错，但 `Value` 是 `null`（exit 0，静默空结果）。
+  `market kline`、`market snapshot` 等专用命令已自动合并分页，没有这个问题。
 - **安全边界：会写客户端状态的方法（改自选股、写数据、下单类）先征得用户确认再调；
   交易类 `order_stock` / `cancel_order_stock` 一律不调用**——CLI 的 trade 域刻意只读，
   用户要求下单属超出工具边界的请求，明确告知而不是透传绕过。交易常量参考

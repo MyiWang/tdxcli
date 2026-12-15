@@ -11,7 +11,8 @@
 | 当日涨跌幅 | `market more-info` → ZAF | 快照没有涨幅字段 |
 | 开盘涨幅 | `market more-info` → OpenZAF | |
 | 多周期涨幅（5/10/20/30/60 日、年初至今、一年来、本月） | `market more-info` → ZAFPre5 / ZAFPre10 / ZAFPre20 / ZAFPre30 / ZAFPre60 / ZAFYear / ZAFPreOneYear / ZAFPreMyMonth | 不要用 K 线自算 |
-| **52 周最高、最低** | `market more-info` → HisHigh / HisLow | 高频需求，不要拉 K 线自算 |
+| **52 周最高、最低** | `market more-info` → HisHigh / HisLow | 前复权口径；高频需求，不要拉 K 线自算 |
+| 上市以来最高、最低 | 没有现成字段：`market kline --count -1`（要不要 `-d front` 按口径定）取 High / Low 自算极值 | 少数允许自算的场景；注意与 HisHigh 的前复权口径区分，两口径数值差很多 |
 | 5 日均价 | `market more-info` → MA5Value | |
 | 历史 K 线、历史走势 | `market kline`（字段见 references/fields/kline.md） | |
 | 任意日期区间的最高、最低 | `market kline` 取 High / Low 后自己取极值 | 少数需要自算的场景 |
@@ -47,7 +48,7 @@
 | 指数的涨跌家数 | `market snapshot` → UpHome / DownHome（只对指数有效） |
 | 板块指数的涨停家数 | `market more-info` → ZTGPNum |
 | 最近涨停、跌停的日期 | `market more-info` → ZTDate_Recent / DTDate_Recent |
-| 某个股票池里今天涨停的证券 | `sector stocks --market <分类号> --list-type 0` 取代码，管道给 `formula scan C128 --codes-file - --kind xg --args 1`（系统选股公式「N 天内出现以涨停收盘」，自动分批分页）。实测与官方口径 `FCAmo > 0` 基本一致；`get_zdt_data` 本机实测全 0，不可用 |
+| 某个股票池里今天涨停的证券 | `sector stocks --market <分类号> --list-type 0` 取代码，管道给 `formula scan C128 --codes-file - --kind xg --args 1`（系统选股公式「N 天内出现以涨停收盘」，自动分批分页）。实测与官方口径 `FCAmo > 0` 基本一致；`get_zdt_data` 本机实测全 0，不可用。解析只数证券键即可，输出线名不固定（实测见过 `OUTPUT1`、`ZTO`），别依赖线名 |
 | 全市场的涨停家数、连板家数、封板资金 | `finance query scjy`（字段见 references/finance/scjy.md） |
 
 ## 重要日期（都是 more-info 一次取）

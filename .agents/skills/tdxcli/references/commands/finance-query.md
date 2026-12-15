@@ -82,15 +82,25 @@ financial 每个字段是按报告期升序的值数组，末尾附 `announce_ti
 ```json
 {
   "ErrorId": "0",
+  "StockBatchPaged": true,
   "Value": {
     "600519.SH": {
       "FN1": ["21.38", "36.18", "51.53"],
       "announce_time": ["20250430", "20250813", "20251030"],
       "tag_time": ["20250331", "20250630", "20250930"]
     }
-  }
+  },
+  "has_more_stock_batch": false,
+  "next_stock_batch_index": 1,
+  "stock_batch_count": 1,
+  "stock_batch_end_index": 1,
+  "stock_batch_start_index": 0,
+  "stock_total": 1
 }
 ```
+
+单只查询也会带 `StockBatchPaged` / `stock_total` 等分页元数据键（代码 >400 只时 `has_more_stock_batch` 为 true，
+CLI 已自动翻页合并；发生合并时另有 `merged_pages` 键）。解析时跳过这些键即可。
 
 - 值全是字符串，参与计算前自己转数字；返回里可能包含公告日期在今天之后的行（预约披露的报告期），消费时以 `tag_time`/`announce_time` 判断，别当已披露数据。
 - tqcenter 通道（`-C tqcenter`）去掉 `ErrorId` 包装、直接是数据；**financial 形状完全不同**：每只证券一个 DataFrame 的 split 形式

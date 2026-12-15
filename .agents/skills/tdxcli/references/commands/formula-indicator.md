@@ -41,6 +41,9 @@ json：`{"ErrorId":"0","Value":{输出线名:[值…]}}`。每条输出线一个
 ```
 
 - 要最新值取 `Value["DEA"][-1]`。数组里可能混着 `null`（预热段无值），怎么避免见已知行为。
+- **输出序列不带日期**，末元素对应最后一根已入库 K 线。要逐日「值 + 日期」配对，改用
+  `formula scan <name> … --return-count N --return-date`（值对象自带 `Date`，见 references/commands/formula-scan.md），
+  或拿 `market trading-dates` 的日期尾部对齐。
 - `-k xg`：每条线是 `"0"` / `"1"` 信号序列（如 UPN 只有一条 `UP3`）；`-k exp`：输出线是 `ENTERLONG` / `EXITLONG`。
 - table / csv：列式布局，一列一条输出线、没有 code 列，一行一个数据点，**末行是最新值**：
 

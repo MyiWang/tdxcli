@@ -48,6 +48,7 @@ exit 1（业务）：
 | `etf kzz` 的 `Value` 是 `[]` | 客户端没下载可转债数据包 |
 | `sector members` 的 `Value` 是 `[]` | 板块代码没带后缀（`881355` 不行，要写 `881355.SH` 或直接写板块名） |
 | `sector list` 返回的是股票代码 | http 网关把这个方法路由到了自选股；改用 `sector stocks --market 10` 或 `-C tqcenter` |
+| `call` 批量接口续页时 `Value` 是 `null` | 重发时 `stock_list` 传成了当批切片。必须每次传与首次相同的全量列表，服务端按 `stock_batch_start_index` 下标切片 |
 
 ## 故障速查
 
