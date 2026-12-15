@@ -12,6 +12,7 @@ import importlib
 import os
 import sys
 
+from ..capabilities import extract_version
 from ..exceptions import ParamError, RpcConnectionError
 
 
@@ -59,6 +60,8 @@ class TqcenterDao:
     def __init__(self, path: str):
         self._path = path
         self._tq = None
+        self._version: str | None = None
+        self._version_queried = False
 
     def post(self, method: str, params: dict) -> object:
         tq = self._ensure()
@@ -70,6 +73,20 @@ class TqcenterDao:
                 return fn(**params)
         except TypeError as exc:
             raise ParamError(f"参数与 {method} 签名不匹配: {exc}") from exc
+
+    def client_version(self) -> str | None:
+        """tqcenter 版本号（如 '1.3.6'）；查询失败返回 None，绝不抛错。
+
+        老客户端可能没有 get_version 方法（或初始化失败）——预检失败不能阻断取数。
+        每 DAO 实例至多真实查询一次。
+        """
+        if not self._version_queried:
+            self._version_queried = True
+            try:
+                self._version = extract_version(self.post("get_version", {}))
+            except Exception:  # noqa: BLE001 - 预检容错：方法缺失/通道失败都按未知处理
+                self._version = None
+        return self._version
 
     def close(self) -> None:
         if self._tq is None:

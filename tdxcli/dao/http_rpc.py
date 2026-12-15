@@ -74,6 +74,13 @@ class HttpRpcDao:
             return data["result"]
         return data
 
+    def client_version(self) -> str | None:
+        """HTTP 网关白名单没有 get_version（实测返回 -32601 信封），版本未知返回 None。
+
+        因此 HTTP 通道不做版本预检（档位预检不受影响）。
+        """
+        return None
+
     def close(self) -> None:
         if self._client is not None:
             self._client.close()

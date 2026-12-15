@@ -5,8 +5,16 @@ DAO 返回的 rawdata 不做数据加工；tdx 以数据形式返回错误（Err
 - kline 类：has_more / next_stock_page_index（docs/10，每页 100 只）
 - 批量公式类：has_more_stock_batch / next_stock_batch_index（docs/08/12 实测）
 请求侧翻页参数官方未文档化，按对称命名传参，并以「页码必须前进」为护栏。
+
+能力预检（2026-12-16）：call/call_paged 前查 capabilities 注册表，账户档位不足 /
+tqcenter 版本过低 / 内测接口只向 stderr 打警告、不阻断调用（stdout 只有数据，
+服务端自身错误仍按 TdxBusinessError 路径透传）。
 """
 
+import sys
+
+from .. import capabilities
+from .. import config as cfg
 from ..constants import MAX_STOCK_PAGES
 from ..dao.base import Dao
 from ..exceptions import TdxBusinessError
@@ -31,20 +39,47 @@ _PAGE_REQUEST_KEYS = {
     "stock_batch": "stock_batch_start_index",
 }
 
+# _client_version 的「尚未查询」哨兵（None 是合法的查询结果：版本未知）
+_UNSET = object()
+
 
 class BaseService:
     def __init__(self, dao: Dao):
         self.dao = dao
+        self._client_version: str | None | object = _UNSET
 
     def call(self, method: str, params: dict) -> object:
         """通用透传：单次调用 + 业务错误检查（不做分页编排）。"""
+        self._preflight(method)
         return self._checked(self.dao.post(method, params))
 
     def call_paged(self, method: str, params: dict) -> object:
         """带股票/批次分页聚合的调用（自动识别两种分页变体）。"""
+        self._preflight(method)
         return self._checked(self._merge_pages(method, params, self.dao.post(method, params)))
 
     # ---------------------------------------------------------------- 内部
+
+    def _preflight(self, method: str) -> None:
+        """能力预检：注册表命中且档位/版本不满足时向 stderr 警告（不阻断）。
+
+        未登记的方法零开销（不读配置、不查版本）。客户端版本每 Service 实例
+        至多查询一次（tqcenter 通道首次预检时懒查询；HTTP 通道恒为 None）。
+        """
+        if method not in capabilities.REGISTRY:
+            return
+        warnings = capabilities.preflight_warnings(
+            method,
+            tier=capabilities.AccountTier.parse(cfg.get_entry("account_tier").value),
+            client_version=self._get_client_version(),
+        )
+        for text in warnings:
+            print(f"[预检] {text}", file=sys.stderr)
+
+    def _get_client_version(self) -> str | None:
+        if self._client_version is _UNSET:
+            self._client_version = self.dao.client_version()
+        return self._client_version  # type: ignore[return-value]
 
     def _merge_pages(self, method: str, params: dict, raw: object) -> object:
         if not isinstance(raw, dict):

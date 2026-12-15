@@ -75,7 +75,7 @@ tdxcli -f json formula run-src 'L1:C;' 688318.SH --start 20261201 --end 20261215
 ## 已知行为
 
 - **等比复权实测不被 http 网关接受**：`--dividend front_ratio` / `back_ratio` 报 exit 1、ErrorId=10「count, dividend_type, xsflag或formula_type入参错误」（官方文档写 formula_by_src 支持 3/4，网关未放行）。要等比复权用 `formula scan` 或 `formula indicator`（实测有效）。str↔int 映射见 references/constants/kline-params.md。
-- 中间变量名不能撞内置名：`'V:=MA(CLOSE,5);A:V;'` 报 exit 1「变量 V 与函数名重复!」（ErrorId=9），换名字（如 M1）即正常。docs/14 有「formula_by_src 不支持 `:=`」的说法，http 网关实测 `:=` 可用。
+- 中间变量名不能撞内置名：`'V:=MA(CLOSE,5);A:V;'` 报 exit 1「变量 V 与函数名重复!」（ErrorId=9），换名字（如 M1）即正常。`:=` 赋值在本 CLI 实测可用，无需改成内置公式写法。
 - 编译失败 exit 1 ErrorId=9，`Error` 文本里有公式引擎的原始报错（含错误句与位置），照着改源码。
 - 官方文档注明：个别证券计算失败时该证券不出现在结果里，原因放在顶层 `Error` 键（ErrorId 仍为 0）。
 - HTTP 网关实测支持 `formula_by_src`，默认通道即可。

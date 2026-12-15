@@ -3,7 +3,9 @@
 约定：
 - post() 返回 tdx 原始数据（rawdata），零加工，直接交给 Service；
 - 传输层失败抛 RpcConnectionError；方法不存在/签名不匹配抛 ParamError；
-- 业务语义（ErrorId != '0' 以数据形式返回）不属于 DAO，由 Service 层翻译。
+- 业务语义（ErrorId != '0' 以数据形式返回）不属于 DAO，由 Service 层翻译；
+- client_version() 供 Service 能力预检（见 tdxcli/capabilities.py），查不到返回 None、
+  绝不抛错——预检失败不能影响取数。
 """
 
 from typing import Protocol, runtime_checkable
@@ -13,6 +15,13 @@ from typing import Protocol, runtime_checkable
 class Dao(Protocol):
     def post(self, method: str, params: dict) -> object:
         """调用一个 tdx 方法，返回 rawdata。"""
+        ...
+
+    def client_version(self) -> str | None:
+        """客户端 tqcenter 版本号（如 '1.3.6'）；通道不支持或查询失败返回 None。
+
+        实现应自带缓存（每 DAO 实例至多真实查询一次）。
+        """
         ...
 
     def close(self) -> None:

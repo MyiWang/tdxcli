@@ -43,6 +43,9 @@ def fake_dao(monkeypatch):
             self.calls.append((method, params))
             return self.responses.pop(0)
 
+        def client_version(self):
+            return None  # 预检 fake 通道无版本
+
         def close(self):
             pass
 

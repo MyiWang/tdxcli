@@ -1,7 +1,7 @@
 # 通达信 TdxQuant 量化平台学习整理（tqcenter 专注版）
 
-> 来源: https://help.tdx.com.cn/quant/
-> 整理日期: 2026-12-14 ｜ 范围: tqcenter 本地客户端模式（已排除 tdxaidata 接口相关内容）
+> 来源: https://help.tdx.com.cn/quant/ ｜ 范围: tqcenter 本地客户端模式（已排除 tdxaidata 接口相关内容）
+> 文档快照: 2026-12-14 导入（`docs/implementing/261214/`，官方内容最新至 2026-12-11 内测）；**快照登记与同步流程见 [docs/README.md](docs/README.md)**
 
 ---
 
@@ -41,34 +41,34 @@ tq.close()
 
 ## 四、函数清单（tq.*，共约 80 个）
 
-### 通用函数（docs/02_通用函数/）
+### 通用函数（docs/implementing/261214/02_通用函数/）
 `initialize` 初始化、`refresh_cache(force=True)` 刷新行情缓存、`refresh_kline` 刷历史K线、
 `subscribe_hq(stock_list, callback)` 订阅实时行情（≤100只；回调只通知不帯数据，需自行取数）、`unsubscribe_hq`、`get_subscribe_hq_stock_list`、
 `send_message` 发消息到TQ策略界面、`send_warn` 发预警信号（bs_flag='2'双击只打开个股不弹下单）、`send_file`、`send_bt_data`、`print_to_tdx`、`exec_to_tdx`（调客户端功能/打开个股页）、`get_mainwnd_info`、`set_mainwnd_gp`（设主窗口股票）、`get_match_stkinfo` 证券检索、`download_file`、`get_version`
 
-### 行情类（docs/03_行情类信息/）
+### 行情类（docs/implementing/261214/03_行情类信息/）
 - `get_market_data(field_list, stock_list, period, start_time, end_time, count, dividend_type, fill_data)` **核心函数**
   返回 `{field: DataFrame(index=股票, columns=时间)}`；一次最多 24 万条；count=-1 取全量（前复权对比客户端需全量数据）
 - `get_market_snapshot` 快照、`get_pricevol` 批量价量、`get_zdt_data` 涨跌停、`get_exday_data` 日线统计（资金流）、`get_divid_factors` 分红送配、`get_stock_info` / `get_more_info` 基本信息、`get_gb_info(_by_date)` 股本、`get_trading_dates` 交易日、`get_ipo_info` 新股、`get_stock_list` 所属板块、批量版 `*_batch`
 - 配套工具：`price_df(df, 'Close', column_names)` 取宽表
 
-### 财务类（docs/04_财务类数据/）
+### 财务类（docs/implementing/261214/04_财务类数据/）
 `get_financial_data(_by_date)` 专业财务、`get_gpjy_value(_by_date)` 股票交易数据、`get_bkjy_value(_by_date)` 板块交易数据、`get_scjy_value(_by_date)` 市场交易数据、`get_gp_one_data` 单项财务
 
-### 板块与成份股（docs/05、06）
+### 板块与成份股（docs/implementing/261214/05、06）
 - 读：`get_stock_list(domain)` 系统分类成份股、`get_sector_list` 板块列表、`get_sector_list_ds` 扩展市场板块、`get_stock_list_in_sector` 板块成份股
 - 写（自定义板块）：`create_sector` / `delete_sector` / `rename_sector` / `clear_sector`、`get_user_sector`、`send_user_block(block_code, stocks, show)` 选股入板块、`del_user_block`、`get_stock_mark` 股票标记
 
-### ETF/可转债（docs/07）
+### ETF/可转债（docs/implementing/261214/07）
 `get_trackzs_etf_info`、`get_kzz_info(_batch)`
 
-### 调用通达信公式（docs/08，tqcenter 特色）
+### 调用通达信公式（docs/implementing/261214/08，tqcenter 特色）
 - 计算前置：`formula_set_data_info(stock_code, stock_period, count, dividend_type)` 设置喂给公式的K线（**count 必须覆盖公式最大参数周期，否则出 None**）
 - 单票：`formula_zb`（技术指标）/ `formula_xg`（条件选股）/ `formula_exp`（专家系统）
 - 批量：`formula_process_mul_xg/zb/exp`（全市场扫描）、`formula_by_src` / `formula_by_file`（直接跑公式源码/文件，支持回测模式）
 - 管理：`formula_get_all` / `formula_get_info` / `formula_set`（编辑用户公式）、`formula_format_data`、`formula_set_data` / `formula_get_data`（公式↔Python 双向数据互通）
 
-### 交易函数（docs/09）
+### 交易函数（docs/implementing/261214/09）
 ```python
 acc = tq.stock_account(account='资金账号', account_type='STOCK')  # >0 有效；tqcenter 模式须先在客户端登录账户
 res = tq.order_stock(account_id=acc, stock_code='688318.SH',
@@ -79,14 +79,14 @@ res = tq.order_stock(account_id=acc, stock_code='688318.SH',
 查询：`query_stock_asset` 资产、`query_stock_orders` 委托、`query_stock_positions` 持仓、`query_history_trade` 历史成交、`cancel_order_stock` 撤单。
 account_type: STOCK/CREDIT/FUTURE/OPTION/HKUS。实盘自动下单需券商开通支持 TQ 的版本；模拟账号来自 mockweb.tdx.com.cn。
 
-## 五、关键常量（docs/11_常量枚举/）
+## 五、关键常量（docs/implementing/261214/11_常量枚举/）
 
 - **市场后缀**：`.SZ(0) .SH(1) .BJ(2) .NQ(44) .HK(31) .US(74) .CFF(47中金) .SHF(30) .DCE(29) .CZC(28) .OF(33) .IB(90债券)` 等 30+
 - **period**：`1m 5m 15m 30m 1h 1d 1w 1mon 1q 1y`（+ 云端公式专用 `5s/10s/15s/20s/fst/auc`）
 - **dividend_type**：`none / front / back / front_ratio / back_ratio`（等比复权 2026-12 新增）
 - **domain 常用**：6 沪深京A股、8 科创板、12 北交所、14 创业板；板块域 10000 综合板块、10004 概念、10005 风格、10006 地区、10008~10010 研究行业一/二/三级
 
-## 六、回测与示例（docs/12~14）
+## 六、回测与示例（docs/implementing/261214/12~14）
 
 tqcenter 无内置回测引擎，官方路线 = **tq 取数 + vectorbt/backtrader 回测**（"回测及模拟交易"章节即 VBT 金叉死叉完整示例）。Lambda 云回测是另一体系（附录）。
 场景化示例：选股入板块、订阅涨幅突破预警、调仓信号快速买卖、VBT回测出图、MACD初选+竞价异动。
@@ -105,26 +105,28 @@ tqcenter 无内置回测引擎，官方路线 = **tq 取数 + vectorbt/backtrade
 
 ## 八、本地文档索引
 
+快照目录化管理（登记与同步流程）：[docs/README.md](docs/README.md)。基线快照 = `docs/implementing/261214/`。
+
 | 目录 | 内容 | 页数 |
 |---|---|---|
-| docs/01_概述 | 简介、版本更新(至2026-12-11)、Python/终端安装、快速开始 | 6 |
-| docs/02_通用函数 | 初始化/缓存/订阅/客户端交互 17 函数 | 18 |
-| docs/03_行情类信息 | K线/快照/基本信息/股本/涨跌停等 16 函数 | 17 |
-| docs/04_财务类数据 | 专业财务/交易数据 9 函数 | 10 |
-| docs/05_分类板块成份股 | 4 函数 | 5 |
-| docs/06_自选股自定义板块 | 9 函数 | 9 |
-| docs/07_ETF可转债期货 | 3 函数 | 4 |
-| docs/08_调用通达信公式 | 公式计算/批量/源码 12 函数 | 12 |
-| docs/09_交易函数 | 账户/下单/查询/撤单 7 函数 | 8 |
-| docs/10_HTTP方式调用 | 127.0.0.1:17709 JSON-RPC | 1 |
-| docs/11_常量枚举 | 市场/复权/周期/委托类型/domain | 1 |
-| docs/12_回测及模拟交易 | 量化入门 + VBT 示例 | 1 |
-| docs/13_数据获取示例 | 中证2000日K线批量示例 | 1 |
-| docs/14_场景化示例 | 5 个完整策略示例 | 6 |
-| docs/15_AI平台与技能 | TQ-Local 等 5 技能套件对比（AI Agent 用） | 3 |
-| docs/16_常见问题 | 15+ FAQ | 1 |
-| docs/附录_Lambda平台函数 | Lambda 生命周期框架 51 页（参考） | 51 |
-| docs/附录_公众号文章 | 2 篇 TQ 相关文章（其余 13 篇 TdxAiData 文章已按需求排除） | 3 |
+| docs/implementing/261214/01_概述 | 简介、版本更新(至2026-12-11)、Python/终端安装、快速开始 | 6 |
+| docs/implementing/261214/02_通用函数 | 初始化/缓存/订阅/客户端交互 17 函数 | 18 |
+| docs/implementing/261214/03_行情类信息 | K线/快照/基本信息/股本/涨跌停等 16 函数 | 17 |
+| docs/implementing/261214/04_财务类数据 | 专业财务/交易数据 9 函数 | 10 |
+| docs/implementing/261214/05_分类板块成份股 | 4 函数 | 5 |
+| docs/implementing/261214/06_自选股自定义板块 | 9 函数 | 9 |
+| docs/implementing/261214/07_ETF可转债期货 | 3 函数 | 4 |
+| docs/implementing/261214/08_调用通达信公式 | 公式计算/批量/源码 12 函数 | 12 |
+| docs/implementing/261214/09_交易函数 | 账户/下单/查询/撤单 7 函数 | 8 |
+| docs/implementing/261214/10_HTTP方式调用 | 127.0.0.1:17709 JSON-RPC | 1 |
+| docs/implementing/261214/11_常量枚举 | 市场/复权/周期/委托类型/domain | 1 |
+| docs/implementing/261214/12_回测及模拟交易 | 量化入门 + VBT 示例 | 1 |
+| docs/implementing/261214/13_数据获取示例 | 中证2000日K线批量示例 | 1 |
+| docs/implementing/261214/14_场景化示例 | 5 个完整策略示例 | 6 |
+| docs/implementing/261214/15_AI平台与技能 | TQ-Local 等 5 技能套件对比（AI Agent 用） | 3 |
+| docs/implementing/261214/16_常见问题 | 15+ FAQ | 1 |
+| docs/implementing/261214/附录_Lambda平台函数 | Lambda 生命周期框架 51 页（参考） | 51 |
+| docs/implementing/261214/附录_公众号文章 | 2 篇 TQ 相关文章（其余 13 篇 TdxAiData 文章已按需求排除） | 3 |
 
 共 **157 页**。每个 md 文件头部保留了原文链接。
 
@@ -136,7 +138,7 @@ tqcenter 无内置回测引擎，官方路线 = **tq 取数 + vectorbt/backtrade
 
 | 通道 | 依赖 | 适用场景 |
 |---|---|---|
-| `http`（默认） | 通达信客户端运行中，HTTP JSON-RPC `127.0.0.1:17709`（docs/10） | 通用推荐；局域网/远程经 portproxy 或 SSH 隧道转发后改 `http.url` 即可（实测 17709 仅绑定 127.0.0.1） |
+| `http`（默认） | 通达信客户端运行中，HTTP JSON-RPC `127.0.0.1:17709`（docs/implementing/261214/10） | 通用推荐；局域网/远程经 portproxy 或 SSH 隧道转发后改 `http.url` 即可（实测 17709 仅绑定 127.0.0.1） |
 | `tqcenter` | 客户端目录 `PYPlugins/user`（含 tqcenter.py） | 需要完整 tq.* 函数集（含 HTTP 网关未覆盖的方法） |
 
 ### 安装
@@ -221,7 +223,7 @@ echo '{"stock_list":["688318.SH"],"count":5}' | tdxcli call get_market_data --pa
 tdxcli sector stocks --market 23                      # 沪深300成份股（5=所有A股 / 27=中证2000 等）
 tdxcli sector list                                    # A股板块列表（--ds 扩展市场）
 tdxcli sector members 881355                          # 板块成份股
-tdxcli finance query gp-one 688318.SH --fields GO1    # 单项财务（字段为 tdx 系统码，见 docs/04 或 .agents/skills/tdxcli/references/finance/）
+tdxcli finance query gp-one 688318.SH --fields GO1    # 单项财务（字段为 tdx 系统码，见 docs/implementing/261214/04 或 .agents/skills/tdxcli/references/finance/）
 tdxcli finance query scjy --fields SC1,SC2,SC3 --start 20251201 --end 20251205  # 市场交易数据（--fields 必填）
 tdxcli etf trackzs 000016.SH                          # 跟踪上证50的 ETF 全列表
 tdxcli etf kzz 113050.SH                              # 可转债信息（需客户端已下载可转债数据包）
@@ -238,7 +240,7 @@ tdxcli formula list                                             # 系统公式�
 tdxcli formula info MACD                                        # 公式参数表（预热决策依据）
 ```
 
-**预热纪律**（docs/08 + docs/14 实战）：count 必须 ≥ 公式最大参数周期，递归指标不低于 250。
+**预热纪律**（docs/implementing/261214/08 + docs/implementing/261214/14 实战）：count 必须 ≥ 公式最大参数周期，递归指标不低于 250。
 CLI 自动执行：显式 `--warmup` > 默认 250 > 地板（最大参数×2）。批量 scan 的 `--count` 缺省时同样走预热计算。
 
 **已知差异**（tdx 服务端行为，rawdata 忠实透传）：

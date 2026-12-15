@@ -8,7 +8,8 @@
     {
       "channel": "http",
       "http":     {"url": "http://127.0.0.1:17709/", "timeout": 30.0},
-      "tqcenter": {"path": ""}
+      "tqcenter": {"path": ""},
+      "account_tier": "普及版"    # 账户档位，供能力预检（见 tdxcli/capabilities.py）
     }
 
 局域网备注（2026-12-14 实测，win32）：通达信客户端运行时 17709 端口仅绑定
@@ -22,6 +23,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import capabilities
 from .exceptions import ParamError
 
 # 内置默认值（点号键）
@@ -30,6 +32,7 @@ DEFAULTS = {
     "http.url": "http://127.0.0.1:17709/",
     "http.timeout": 30.0,
     "tqcenter.path": "",
+    "account_tier": "普及版",  # AccountTier 档位名，非法值在 _coerce 报 ParamError
 }
 
 KNOWN_KEYS = tuple(DEFAULTS.keys())
@@ -40,6 +43,7 @@ ENV_OVERRIDES = {
     "http.url": "TDX_RPC_URL",
     "http.timeout": "TDXCLI_TIMEOUT",
     "tqcenter.path": "TDX_TQCENTER_PATH",
+    "account_tier": "TDXCLI_ACCOUNT_TIER",
 }
 
 _SOURCE_DEFAULT = "default"
@@ -109,6 +113,8 @@ def _coerce(key: str, value):
             return float(value)
         except (TypeError, ValueError):
             raise ParamError(f"http.timeout 需为数字（秒）: {value!r}")
+    if key == "account_tier":
+        return capabilities.AccountTier.parse(value).label
     return value
 
 

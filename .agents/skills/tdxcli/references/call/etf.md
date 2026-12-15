@@ -3,7 +3,7 @@
 用法见 references/commands/call.md。参数名以官方文档的 Python 签名为准（本表「关键参数」列只列必填和常用的）。
 「专用命令」列有值的优先用专用命令——它带了分页合并、预热等编排；表里的方法名仅供理解底层。
 「副作用」列：只读 / 写客户端 / 交易。写客户端的方法执行前先征得用户确认；交易类不调用。
-源文档：`docs/07_ETF可转债期货/`。字段见 references/fields/trackzs-etf.md、references/fields/kzz.md。
+字段见 references/fields/trackzs-etf.md、references/fields/kzz.md。
 
 | 方法 | 用途 | 关键参数 | 返回要点 | http | 副作用 | 专用命令 |
 |---|---|---|---|---|---|---|

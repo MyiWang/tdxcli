@@ -7,6 +7,7 @@
 import re
 from pathlib import Path
 
+from .. import capabilities
 from .. import config as cfg
 from ..constants import (
     CHANNELS,
@@ -112,6 +113,11 @@ def channel(value: str) -> str:
     if v not in CHANNELS:
         raise ParamError(f"channel 不合法: {value!r}，可选: {'/'.join(CHANNELS)}")
     return v
+
+
+def account_tier(value: str) -> str:
+    """账户档位：必须是 AccountTier 三档之一，返回规范档位名。"""
+    return capabilities.AccountTier.parse(value).label
 
 
 def fmt(value: str) -> str:

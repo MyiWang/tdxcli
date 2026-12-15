@@ -1,4 +1,4 @@
-"""config 子命令组：通道 / HTTP URL / tqcenter 路径的持久化配置。
+"""config 子命令组：通道 / HTTP URL / tqcenter 路径 / 账户档位的持久化配置。
 
 配置写入 ~/.tdxcli/config.json；环境变量可在其上即席覆盖（见 tdxcli/config.py）。
 """
@@ -10,7 +10,7 @@ from rich.table import Table
 from .. import config as cfg
 from . import validators as V
 
-app = typer.Typer(no_args_is_help=True, help="查看与设置 tdxcli 配置（通道、HTTP URL、tqcenter 路径）")
+app = typer.Typer(no_args_is_help=True, help="查看与设置 tdxcli 配置（通道、HTTP URL、tqcenter 路径、账户档位）")
 console = Console()
 
 
@@ -55,4 +55,6 @@ def _convert(key: str, value: str):
         return V.timeout(value)
     if key == "tqcenter.path":
         return V.tqcenter_path(value)
+    if key == "account_tier":
+        return V.account_tier(value)
     raise ValueError(f"未处理的配置键: {key}")  # 编程错误：KNOWN_KEYS 新增时遗漏
