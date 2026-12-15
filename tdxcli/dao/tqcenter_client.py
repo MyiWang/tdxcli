@@ -54,6 +54,32 @@ def _fd_stdout_to_stderr():
         os.close(saved)
 
 
+def module_version(path: str) -> str | None:
+    """不经 initialize 直接问 tqcenter 模块的 get_version；失败返回 None，绝不抛错。
+
+    HTTP 通道的版本兜底：tqcenter.py 与 HTTP 网关随同一客户端打包发布，模块版本
+    即网关版本。文档明确 get_version「可在 initialize 之前调用」，故只 import 模块
+    并调用该方法，不建会话、不 initialize、不注册 atexit；tqcenter 源码内部怎么改
+    版本实现都无所谓，走的一直是官方方法。路径无效/导入失败（依赖缺失等）按版本
+    未知处理。
+    """
+    if not path or not os.path.isdir(path) or not os.path.isfile(os.path.join(path, "tqcenter.py")):
+        return None
+    if path not in sys.path:
+        sys.path.insert(0, path)
+    try:
+        with _stdout_to_stderr():  # import 与方法调用期间 tqcenter 都可能往 stdout 打日志
+            module = importlib.import_module("tqcenter")
+            tq = getattr(module, "tq", None)
+            fn = getattr(tq, "get_version", None) if tq is not None else None
+            if not callable(fn):
+                return None
+            raw = fn()
+        return extract_version(raw)
+    except Exception:  # noqa: BLE001 - 兜底查询失败一律按版本未知处理，不影响取数
+        return None
+
+
 class TqcenterDao:
     """把 tqcenter Python 包封装成 Dao。"""
 

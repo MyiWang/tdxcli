@@ -17,6 +17,7 @@ from .. import capabilities
 from .. import config as cfg
 from ..constants import MAX_STOCK_PAGES
 from ..dao.base import Dao
+from ..dao.tqcenter_client import module_version
 from ..exceptions import TdxBusinessError
 
 _OK_ERROR_IDS = ("0", 0, None)
@@ -64,7 +65,7 @@ class BaseService:
         """能力预检：注册表命中且档位/版本不满足时向 stderr 警告（不阻断）。
 
         未登记的方法零开销（不读配置、不查版本）。客户端版本每 Service 实例
-        至多查询一次（tqcenter 通道首次预检时懒查询；HTTP 通道恒为 None）。
+        至多解析一次（见 _get_client_version）。
         """
         if method not in capabilities.REGISTRY:
             return
@@ -77,8 +78,18 @@ class BaseService:
             print(f"[预检] {text}", file=sys.stderr)
 
     def _get_client_version(self) -> str | None:
+        """客户端 tqcenter 版本，两级来源、每 Service 实例至多解析一次：
+
+        1. 通道查询（tqcenter 通道真实查询 get_version；HTTP 通道返回 None）；
+        2. 兜底：用配置的 tqcenter.path 直接调 tqcenter 模块的 get_version——
+           tqcenter.py 与 HTTP 网关随同一客户端打包发布、版本一致，且该方法可在
+           initialize 之前调用，不建会话（见 dao.tqcenter_client.module_version）。
+        """
         if self._client_version is _UNSET:
-            self._client_version = self.dao.client_version()
+            version = self.dao.client_version()
+            if not version:
+                version = module_version(cfg.get_entry("tqcenter.path").value)
+            self._client_version = version
         return self._client_version  # type: ignore[return-value]
 
     def _merge_pages(self, method: str, params: dict, raw: object) -> object:

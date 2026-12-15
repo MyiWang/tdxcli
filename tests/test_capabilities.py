@@ -1,11 +1,14 @@
 """能力预检测试：AccountTier 枚举、注册表内容、预检纯函数、config 集成、Service 挂钩。"""
 
+import sys
+
 import pytest
 from typer.testing import CliRunner
 
 from tdxcli import capabilities
 from tdxcli.app import app
 from tdxcli.capabilities import AccountTier, REGISTRY, extract_version, preflight_warnings
+from tdxcli.dao.tqcenter_client import module_version
 from tdxcli.exceptions import ParamError, TdxcliError
 from tdxcli.service.base import BaseService
 
@@ -177,6 +180,77 @@ class TestConfigIntegration:
         monkeypatch.setenv("TDXCLI_ACCOUNT_TIER", "至尊版")
         result = runner.invoke(app, ["config", "get", "account_tier"])
         assert exit_code(result) == 2
+
+
+class TestModuleVersionFallback:
+    """HTTP 通道版本兜底：直接调 tqcenter 模块的 get_version（不 initialize）。
+
+    tqcenter.py 与 HTTP 网关随同一客户端打包发布、版本一致，故模块版本即网关版本；
+    用假 tqcenter 模块测试，避免依赖真包（numpy/pandas）。importlib 按模块名缓存，
+    每个用例前后需清理 sys.modules 中的 "tqcenter"。
+    """
+
+    FAKE_TQ = (
+        "class _Tq:\n"
+        "    def get_version(self):\n"
+        "        return {'name': 'tqcenter', 'version': '%s'}\n"
+        "tq = _Tq()\n"
+    )
+
+    @pytest.fixture
+    def fresh_tqcenter_module(self, tmp_path):
+        saved = sys.modules.pop("tqcenter", None)
+        yield
+        sys.modules.pop("tqcenter", None)
+        if saved is not None:
+            sys.modules["tqcenter"] = saved
+        if str(tmp_path) in sys.path:
+            sys.path.remove(str(tmp_path))
+
+    def test_reads_version_via_get_version(self, tmp_path, fresh_tqcenter_module):
+        (tmp_path / "tqcenter.py").write_text(self.FAKE_TQ % "1.3.6", encoding="utf-8")
+        assert module_version(str(tmp_path)) == "1.3.6"
+
+    def test_missing_path_returns_none(self, tmp_path, fresh_tqcenter_module):
+        assert module_version(str(tmp_path)) is None  # 目录下无 tqcenter.py
+        assert module_version("") is None
+
+    def test_no_tq_attribute_returns_none(self, tmp_path, fresh_tqcenter_module):
+        (tmp_path / "tqcenter.py").write_text("x = 1\n", encoding="utf-8")
+        assert module_version(str(tmp_path)) is None
+
+    def test_import_failure_returns_none(self, tmp_path, fresh_tqcenter_module):
+        (tmp_path / "tqcenter.py").write_text("raise ImportError('boom')\n", encoding="utf-8")
+        assert module_version(str(tmp_path)) is None
+
+    def test_http_channel_falls_back_to_module(self, tmp_path, capsys, monkeypatch,
+                                               fresh_tqcenter_module):
+        (tmp_path / "tqcenter.py").write_text(self.FAKE_TQ % "1.3.5", encoding="utf-8")
+        monkeypatch.setenv("TDX_TQCENTER_PATH", str(tmp_path))
+        dao = FakeDao([{"Value": 1}], version=None)  # HTTP 通道形态：通道查不到版本
+        BaseService(dao).call("formula_set", {})
+        err = capsys.readouterr().err
+        assert "1.3.6" in err and "1.3.5" in err  # 需 1.3.6，模块兜底读到 1.3.5
+
+    def test_dao_version_takes_precedence(self, tmp_path, capsys, monkeypatch,
+                                          fresh_tqcenter_module):
+        (tmp_path / "tqcenter.py").write_text(self.FAKE_TQ % "1.3.0", encoding="utf-8")
+        monkeypatch.setenv("TDX_TQCENTER_PATH", str(tmp_path))
+        dao = FakeDao([{"Value": 1}], version="1.3.6")  # 通道查得到且达标
+        BaseService(dao).call("formula_set", {})
+        assert capsys.readouterr().err == ""  # 走了文件里 1.3.0 就会告警——无告警即通道优先
+
+    def test_fallback_resolved_once_per_service(self, tmp_path, capsys, monkeypatch,
+                                                fresh_tqcenter_module):
+        (tmp_path / "tqcenter.py").write_text(self.FAKE_TQ % "1.3.5", encoding="utf-8")
+        monkeypatch.setenv("TDX_TQCENTER_PATH", str(tmp_path))
+        dao = FakeDao([{"Value": 1}, {"Value": 2}], version=None)
+        svc = BaseService(dao)
+        svc.call("formula_set", {})
+        svc.call("formula_set", {})
+        captured = capsys.readouterr()
+        assert dao.version_queries == 1  # 版本解析每实例仅一次（第二次命中缓存，不再查通道/模块）
+        assert captured.err.count("[预检]") == 2  # 缓存的是版本值不是警告：每次违反条件的调用都警告
 
 
 class TestServicePreflight:
