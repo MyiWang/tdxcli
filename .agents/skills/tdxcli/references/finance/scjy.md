@@ -1,7 +1,7 @@
 # 字段字典：市场交易数据 get_scjy_value（全市场统计，不接受代码）（共 42 个字段）
 
-`--fields` 接受字段码逗号分隔（如 SC1,SC2）；传空返回全部。 注意：--fields 必填；HTTP 网关适配有误，必须 tqcenter 通道（tdxcli -C tqcenter ...）。
-多数字段为双值序列（两个子指标），返回 Value 为 [值1, 值2]。
+`--fields` 接受字段码逗号分隔（如 SC1,SC2）；**必填**，缺了 CLI 直接 exit 2。默认 http 通道可用。
+多数字段为双值序列（两个子指标）：每个日期点的 `Value` 是 `[值1, 值2]`。用法与返回形状见 references/commands/finance-query.md。
 
 | 字段码 | 说明 |
 |---|---|

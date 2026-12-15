@@ -1,7 +1,8 @@
 # 字段字典：专业财务数据 get_financial_data（财报期类，report_type 控制口径）（共 478 个字段）
 
-`--fields` 接受字段码逗号分隔（如 FN1,FN2）；传空返回全部。
-多数字段为双值序列（两个子指标），返回 Value 为 [值1, 值2]。
+`--fields` 接受字段码逗号分隔（如 FN1,FN2）；**必须显式传**——不传时服务端只返回 `announce_time` / `tag_time` 两个时间数组，没有任何 FN 字段，且不报错。
+每个字段的值是按报告期排列的数组，与同一代码块里的 `tag_time`（报告期）、`announce_time`（公告日）数组下标对齐。
+用法与返回形状见 references/commands/finance-query.md。
 
 | 字段码 | 说明 |
 |---|---|

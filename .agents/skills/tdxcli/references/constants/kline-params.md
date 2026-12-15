@@ -13,8 +13,8 @@
 | none | 0 | 不复权 |
 | front | 1 | 前复权 |
 | back | 2 | 后复权 |
-| front_ratio | 3 | 等比前复权（仅 formula_by_src） |
-| back_ratio | 4 | 等比后复权（仅 formula_by_src） |
+| front_ratio | 3 | 等比前复权；`formula run-src`（formula_by_src）的 http 网关拒绝该值（ErrorId=10），其余命令可用 |
+| back_ratio | 4 | 等比后复权；同上 |
 
 **数据解读注意**：`dividend_type=none` 时 K 线才返回有效的前复权因子 ForwardFactor；
 与客户端对比前复权数值需 `--count -1` 取全量，否则不一致。
