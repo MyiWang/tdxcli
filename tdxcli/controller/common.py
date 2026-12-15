@@ -45,8 +45,14 @@ def read_codes(source: str) -> list:
     if source == "-":
         lines = sys.stdin.read().splitlines()
     else:
-        with open(source, encoding="utf-8-sig") as f:
-            lines = f.read().splitlines()
+        try:
+            with open(source, encoding="utf-8-sig") as f:
+                lines = f.read().splitlines()
+        except OSError as exc:
+            # 文件不存在/无权限属于请求本身不合法：按退出码约定报 exit 2，而不是抛原始 traceback
+            raise ParamError(f"无法读取代码列表文件 {source}: {exc.strerror or exc}") from exc
+        except UnicodeDecodeError as exc:
+            raise ParamError(f"代码列表文件 {source} 不是 UTF-8 编码: {exc}") from exc
     codes: list = []
     for line in lines:
         line = line.strip()

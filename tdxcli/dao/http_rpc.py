@@ -17,6 +17,17 @@ from ..exceptions import RpcConnectionError
 
 _LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
 
+# 财务族方法：HTTP 网关读的参数名是 table_list，而 Python 版签名是 field_list。
+# 实测（2026-12-15）：只传 field_list 时网关报 ErrorId=10 "json has no table_list"，
+# 五个 kind 全部不可用；补发 table_list 后恢复正常。
+_TABLE_LIST_METHODS = frozenset({
+    "get_financial_data", "get_financial_data_by_date",
+    "get_gpjy_value", "get_gpjy_value_by_date",
+    "get_bkjy_value", "get_bkjy_value_by_date",
+    "get_scjy_value", "get_scjy_value_by_date",
+    "get_gp_one_data",
+})
+
 
 def _is_loopback(url: str) -> bool:
     """URL 的 host 是否指向本机（是则禁用代理，避免 TUN/全局代理截胡）。"""
@@ -40,6 +51,8 @@ class HttpRpcDao:
 
     def post(self, method: str, params: dict) -> object:
         self._next_id += 1
+        if method in _TABLE_LIST_METHODS and "field_list" in params:
+            params = {**params, "table_list": params["field_list"]}
         payload = {"id": self._next_id, "method": method, "params": params}
         client = self._ensure_client()
         try:

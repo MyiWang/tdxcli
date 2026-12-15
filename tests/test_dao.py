@@ -1,6 +1,7 @@
 """DAO 层测试：工厂选择、HTTP 通道（mock transport）、tqcenter 路径防御。"""
 
 import json
+import os
 
 import httpx
 import pytest
@@ -97,3 +98,87 @@ class TestHttpRpcDao:
         dao.post("a", {})
         dao.post("b", {})
         assert seen == [1, 2]
+
+    def test_finance_methods_send_table_list(self):
+        # HTTP 网关的财务族方法读 table_list（实测 ErrorId=10 "json has no table_list"）
+        seen = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            body = json.loads(request.content)
+            seen.append(body["params"])
+            return httpx.Response(200, json={"id": body["id"], "result": {"ErrorId": "0"}})
+
+        dao = self._dao(handler)
+        dao.post("get_gpjy_value", {"stock_list": ["688318.SH"], "field_list": ["GP01"]})
+        dao.post("get_market_data", {"stock_list": ["688318.SH"], "field_list": ["Close"]})
+        dao.post("get_scjy_value", {"start_time": "", "end_time": ""})
+        assert seen[0]["table_list"] == ["GP01"] and seen[0]["field_list"] == ["GP01"]
+        assert "table_list" not in seen[1]  # 非财务族方法不改参数
+        assert "table_list" not in seen[2]  # 没传 field_list 也不凭空加
+
+
+class TestTqcenterStdout:
+    """tqcenter 在初始化/关闭时的 stdout 日志必须改道 stderr，保证 stdout 只有数据。"""
+
+    @staticmethod
+    def _dao_with_fake_tqcenter(tmp_path, monkeypatch) -> TqcenterDao:
+        import types
+
+        (tmp_path / "tqcenter.py").write_text("", encoding="utf-8")
+
+        class _Tq:
+            def initialize(self, _file):
+                print("TQ数据接口初始化成功")              # 走 sys.stdout
+                os.write(1, "TQ数据接口初始化成功(fd)\n".encode())  # 底层直接写 fd 1
+                return {"ErrorId": "0"}
+
+            def close(self):
+                os.write(1, "TQ数据连接已关闭\n".encode())
+
+            def get_trading_dates(self, **params):
+                return ["20261211"]
+
+            def noisy_method(self, **params):
+                # 实测 tqcenter 在方法执行中也会往 stdout 打告警（如「获取可转债信息异常」）
+                print("获取可转债信息异常")
+                return {}
+
+        module = types.ModuleType("tqcenter")
+        module.tq = _Tq()
+        monkeypatch.setattr("tdxcli.dao.tqcenter_client.importlib.import_module",
+                            lambda name: module)
+        return TqcenterDao(str(tmp_path))
+
+    def test_stdout_stays_clean(self, tmp_path, monkeypatch, capfd):
+        dao = self._dao_with_fake_tqcenter(tmp_path, monkeypatch)
+        assert dao.post("get_trading_dates", {"count": 1}) == ["20261211"]
+        dao.close()
+        out, err = capfd.readouterr()
+        assert out == ""  # 取数结果由 View 渲染，DAO 自身不往 stdout 写任何东西
+        assert "初始化成功(fd)" in err and "连接已关闭" in err
+
+    def test_python_level_print_also_redirected(self, tmp_path, monkeypatch, capsys):
+        # 走 sys.stdout 的打印同样不得出现在 stdout
+        dao = self._dao_with_fake_tqcenter(tmp_path, monkeypatch)
+        dao.post("get_trading_dates", {"count": 1})
+        dao.close()
+        out, err = capsys.readouterr()
+        assert out == ""
+        assert "TQ数据接口初始化成功\n" in err
+
+    def test_stdout_restored_after_close(self, tmp_path, monkeypatch, capfd):
+        dao = self._dao_with_fake_tqcenter(tmp_path, monkeypatch)
+        dao.post("get_trading_dates", {"count": 1})
+        dao.close()
+        capfd.readouterr()
+        os.write(1, "after\n".encode())
+        out, err = capfd.readouterr()
+        assert out == "after\n" and err == ""
+
+    def test_prints_during_method_call_redirected(self, tmp_path, monkeypatch, capfd):
+        dao = self._dao_with_fake_tqcenter(tmp_path, monkeypatch)
+        assert dao.post("noisy_method", {}) == {}
+        dao.close()
+        out, err = capfd.readouterr()
+        assert out == ""
+        assert "获取可转债信息异常" in err

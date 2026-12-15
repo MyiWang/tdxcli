@@ -92,11 +92,14 @@ class TestBatchPagination:
     """批量公式的批次分页变体（has_more_stock_batch，docs/08/12 实测）。"""
 
     def test_two_batches_top_level_keys_merged(self):
+        # HTTP 网关实测形状：偏移量元数据 + 下一页偏移；翻页请求参数是 stock_batch_start_index
         b0 = {"ErrorId": "0", "StockBatchPaged": True, "has_more_stock_batch": True,
-              "next_stock_batch_index": 1, "stock_batch_index": 0, "stock_total": 3,
+              "next_stock_batch_index": 2, "stock_batch_start_index": 0,
+              "stock_batch_end_index": 2, "stock_batch_count": 2, "stock_total": 3,
               "000001.SZ": {"UP3": ["1"]}, "600519.SH": {"UP3": ["0"]}}
         b1 = {"ErrorId": "0", "StockBatchPaged": True, "has_more_stock_batch": False,
-              "next_stock_batch_index": None, "stock_batch_index": 1, "stock_total": 3,
+              "next_stock_batch_index": 3, "stock_batch_start_index": 2,
+              "stock_batch_end_index": 3, "stock_batch_count": 1, "stock_total": 3,
               "688318.SH": {"UP3": ["1"]}}
         dao = FakeDao([b0, b1])
         out = BaseService(dao).call_paged("formula_process_mul_xg", {})
@@ -104,11 +107,31 @@ class TestBatchPagination:
                                "ErrorId", "StockBatchPaged", "merged_pages"] or \
             all(k in out for k in ("000001.SZ", "600519.SH", "688318.SH"))
         assert out["has_more_stock_batch"] is False
-        assert dao.calls[1][1]["stock_batch_index"] == 1
+        assert dao.calls[1][1]["stock_batch_start_index"] == 2
+        # 网关不认 stock_batch_index（实测会重复返回第一页，超出 400 只的部分静默丢失）
+        assert "stock_batch_index" not in dao.calls[1][1]
+
+    def test_batch_beyond_400_all_returned(self):
+        # 回归：快照批量 450 只，网关每批 400 只，两页合并后必须一只不少
+        codes = [f"{i:06d}.SZ" for i in range(450)]
+        b0 = {"ErrorId": "0", "StockBatchPaged": True, "has_more_stock_batch": True,
+              "next_stock_batch_index": 400, "stock_batch_start_index": 0,
+              "stock_batch_end_index": 400, "stock_batch_count": 400, "stock_total": 450,
+              "Value": {c: {"Now": "1"} for c in codes[:400]}}
+        b1 = {"ErrorId": "0", "StockBatchPaged": True, "has_more_stock_batch": False,
+              "next_stock_batch_index": 450, "stock_batch_start_index": 400,
+              "stock_batch_end_index": 450, "stock_batch_count": 50, "stock_total": 450,
+              "Value": {c: {"Now": "1"} for c in codes[400:]}}
+        dao = FakeDao([b0, b1])
+        out = BaseService(dao).call_paged("get_market_snapshot_batch", {"stock_list": codes})
+        assert len(out["Value"]) == 450
+        assert out["merged_pages"] == 2
+        assert dao.calls[1][1]["stock_batch_start_index"] == 400
+        assert dao.calls[1][1]["stock_list"] == codes  # 翻页请求沿用原参数
 
     def test_batch_guard_on_stuck_index(self):
         batch = {"ErrorId": "0", "has_more_stock_batch": True,
-                 "next_stock_batch_index": 1, "stock_batch_index": 0,
+                 "next_stock_batch_index": 1, "stock_batch_start_index": 0,
                  "000001.SZ": {"UP3": ["1"]}}
         dao = FakeDao([batch] * 10)
         out = BaseService(dao).call_paged("m", {})

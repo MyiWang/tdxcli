@@ -130,8 +130,10 @@ def _tabular(raw: object, fields: list | None, list_limit: int | None = None):
     形状 1：K线宽表 {"Value": {code: {field: [列数据...]}}}（docs/10 HTTP 样本）
     形状 2：逐股记录 {"Value": 或顶层 {code: {field: 标量或短列表}}}（快照批量样本）
     形状 3：列式字典 {field: [列数据...], "ErrorId": "0"}（交易日 / formula Value 内层样本）
-    形状 4：扁平标量字典（get_stock_info / get_market_snapshot 样本）
+    形状 4：扁平标量字典（get_stock_info / get_market_snapshot 样本；
+            HTTP 网关把扁平字典包进 Value 时同样按此形状处理，如 get_more_info）
     形状 5：标量列表
+    另：批量公式把股票键与分页元数据混在顶层，剔除技术键后按形状 1/2 识别。
     """
     if isinstance(raw, dict):
         inner = raw.get("Value")
@@ -155,6 +157,22 @@ def _tabular(raw: object, fields: list | None, list_limit: int | None = None):
         tab = _columnar_shape(raw, fields)
         if tab is not None:
             return tab
+        # HTTP 网关的两类包装（实测）：
+        # - Value 里是扁平字段字典（get_more_info）→ 按 key/value 两列展示，fields 过滤才生效；
+        # - 没有 Value 包装、股票键与分页元数据混在顶层（formula_process_mul_* / formula_by_src）
+        #   → 剔除技术键后按逐股形状识别。
+        if value is not raw and _flat_scalars(value):
+            tab = _scalar_dict_shape(value, fields)
+            if tab is not None:
+                return tab
+        if inner is None:
+            stripped = {k: v for k, v in raw.items()
+                        if k != "ErrorId" and k not in _TECH_KEYS}
+            if stripped and len(stripped) != len(raw):
+                for shape in (_kline_shape, _record_shape):
+                    tab = shape(stripped, fields)
+                    if tab is not None:
+                        return tab
         return _scalar_dict_shape(raw, fields)
     if isinstance(raw, (list, tuple)):
         # 字典列表（formula_get_all 样本 [{acCode, acName, isSys}, ...]）→ 长表
@@ -287,6 +305,18 @@ def _columnar_shape(raw: dict, fields: list | None):
     length = max((len(v) for v in columns.values()), default=0)
     rows = [[_cell(columns, f, i) for f in wanted] for i in range(length)]
     return wanted, rows
+
+
+def _flat_scalars(value: dict) -> bool:
+    """扁平字段字典：值都是标量或标量列表。
+
+    排除 formula_get_info 这类混合结构（Para/Line 是字典列表），它们保持降级 JSON。
+    """
+    return bool(value) and all(
+        not isinstance(v, dict)
+        and not (isinstance(v, (list, tuple)) and any(isinstance(x, dict) for x in v))
+        for v in value.values()
+    )
 
 
 def _scalar_dict_shape(raw: dict, fields: list | None):

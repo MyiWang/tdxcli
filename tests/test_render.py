@@ -98,6 +98,50 @@ class TestRecordShape:
         assert headers == ["field", "A.SH"]
 
 
+class TestHttpWrappedShapes:
+    """HTTP 网关的两类包装（2026-12-15 实测），此前都只能降级为 JSON。"""
+
+    MORE_INFO = {"ErrorId": "0", "Value": {"HisHigh": "116.61", "HisLow": "52.41", "Zsz": "206.00"}}
+    SCAN = {
+        "688318.SH": {"DIF": ["-1.65", "-1.67"], "DEA": ["-1.94", "-1.88"]},
+        "ErrorId": "0", "StockBatchPaged": True, "has_more_stock_batch": False,
+        "next_stock_batch_index": 1, "stock_batch_count": 1,
+        "stock_batch_start_index": 0, "stock_batch_end_index": 1, "stock_total": 1,
+    }
+
+    def test_value_wrapped_flat_dict_is_key_value_table(self):
+        headers, rows = R._tabular(self.MORE_INFO, ["HisHigh", "HisLow"])
+        assert headers == ["key", "value"]
+        assert [tuple(r) for r in rows] == [("HisHigh", "116.61"), ("HisLow", "52.41")]
+
+    def test_value_wrapped_flat_dict_all_fields(self):
+        _, rows = R._tabular(self.MORE_INFO, None)
+        assert [r[0] for r in rows] == ["HisHigh", "HisLow", "Zsz"]
+
+    def test_scan_stocks_mixed_with_page_meta_is_kline_shape(self):
+        headers, rows = R._tabular(self.SCAN, ["DEA"])
+        assert headers == ["code", "idx", "DEA"]
+        assert rows == [["688318.SH", 0, "-1.94"], ["688318.SH", 1, "-1.88"]]
+
+    def test_xg_no_match_still_falls_back_to_json(self):
+        raw = {k: v for k, v in self.SCAN.items() if not k.endswith(".SH")}
+        assert R._tabular(raw, None) is None
+
+    def test_formula_info_keeps_json_fallback(self):
+        # Para/Line 是字典列表，不属于扁平字段字典
+        raw = {"ErrorId": "0", "Value": {"acCode": "MACD", "Para": [{"ParaName": "SHORT"}], "LineNum": 3}}
+        assert R._tabular(raw, None) is None
+
+    def test_scan_csv_and_table_end_to_end(self, capsys):
+        R.render(self.SCAN, "csv", fields=["DEA"])
+        lines = capsys.readouterr().out.strip().splitlines()
+        assert lines[0] == "code,idx,DEA"
+        assert len(lines) == 3
+        R.render(self.MORE_INFO, "table", fields=["HisHigh"])
+        out = capsys.readouterr()
+        assert "降级" not in out.err and "HisHigh" in out.out
+
+
 class TestColumnarShape:
     def test_trading_dates(self):
         raw = {"Date": ["20260101", "20260102"], "ErrorId": "0"}

@@ -41,6 +41,17 @@ class TestReadCodes:
         monkeypatch.setattr(sys, "stdin", io.StringIO("688318.SH\n000001.SZ\n"))
         assert read_codes("-") == ["688318.SH", "000001.SZ"]
 
+    def test_missing_file_is_param_error(self, tmp_path):
+        # 回归：此前 FileNotFoundError 直接冒出原始 traceback（exit 1），应为干净的 exit 2
+        with pytest.raises(ParamError):
+            read_codes(str(tmp_path / "no-such-file.txt"))
+
+    def test_non_utf8_file_is_param_error(self, tmp_path):
+        f = tmp_path / "codes_gbk.txt"
+        f.write_bytes("600000.SH\n浦发银行\n".encode("gbk"))  # 含非 ASCII 的 GBK 文件
+        with pytest.raises(ParamError):
+            read_codes(str(f))
+
     def test_resolve_mutually_exclusive(self):
         with pytest.raises(ParamError):
             resolve_codes(["688318.SH"], "some_file.txt")

@@ -7,11 +7,50 @@ CLI 每命令一个进程，天然规避「带 initialize 的脚本不能并行�
 """
 
 import atexit
+import contextlib
 import importlib
 import os
 import sys
 
 from ..exceptions import ParamError, RpcConnectionError
+
+
+@contextlib.contextmanager
+def _stdout_to_stderr():
+    """把 tqcenter 在初始化、方法调用、关闭期间的 stdout 打印改道到 stderr。
+
+    tqcenter 会向 stdout 写日志和告警：初始化/关闭时的「TQ数据接口初始化成功…」「TQ数据连接已关闭」，
+    方法执行中的「获取可转债信息异常」等。它们混进 JSON 输出后管道解析失败，违反「stdout 只有数据」
+    的输出纪律。Python 层（sys.stdout）和文件描述符层（底层直接写 fd 1）各改道一次，两层互为保险；
+    fd 改道失败（如 stderr 不可用）时保持原样，不影响取数。
+    """
+    try:
+        sys.stdout.flush()  # 先把已有数据落到真正的 stdout，避免改道期间被冲到 stderr
+    except (OSError, ValueError):
+        pass
+    with contextlib.redirect_stdout(sys.stderr), _fd_stdout_to_stderr():
+        yield
+
+
+@contextlib.contextmanager
+def _fd_stdout_to_stderr():
+    """fd 层改道：把 1 号描述符指向 2 号，结束后恢复。"""
+    try:
+        saved = os.dup(1)
+    except (OSError, ValueError):
+        yield
+        return
+    try:
+        os.dup2(2, 1)
+    except OSError:
+        os.close(saved)
+        yield
+        return
+    try:
+        yield
+    finally:
+        os.dup2(saved, 1)
+        os.close(saved)
 
 
 class TqcenterDao:
@@ -27,7 +66,8 @@ class TqcenterDao:
         if fn is None or not callable(fn):
             raise ParamError(f"tqcenter 中不存在方法: {method}（可先 call get_version 验证通道）")
         try:
-            return fn(**params)
+            with _stdout_to_stderr():  # 方法执行中 tqcenter 也可能往 stdout 打告警
+                return fn(**params)
         except TypeError as exc:
             raise ParamError(f"参数与 {method} 签名不匹配: {exc}") from exc
 
@@ -35,7 +75,8 @@ class TqcenterDao:
         if self._tq is None:
             return
         try:
-            self._tq.close()
+            with _stdout_to_stderr():
+                self._tq.close()
         except Exception:  # noqa: BLE001 - 退出清理不抛错
             pass
         self._tq = None
@@ -59,15 +100,16 @@ class TqcenterDao:
         if path not in sys.path:
             sys.path.insert(0, path)
         try:
-            module = importlib.import_module("tqcenter")
+            with _stdout_to_stderr():
+                module = importlib.import_module("tqcenter")
+                tq = getattr(module, "tq", None)
+                if tq is None:
+                    raise RpcConnectionError("tqcenter 模块中没有 tq 对象")
+                res = tq.initialize(__file__)
         except ImportError as exc:
             raise RpcConnectionError(f"导入 tqcenter 失败: {exc}") from exc
-
-        tq = getattr(module, "tq", None)
-        if tq is None:
-            raise RpcConnectionError("tqcenter 模块中没有 tq 对象")
-        try:
-            res = tq.initialize(__file__)
+        except RpcConnectionError:
+            raise
         except Exception as exc:  # noqa: BLE001 - 初始化失败一律按连接失败处理
             raise RpcConnectionError(f"tq.initialize 失败（同文件不能多次/并行初始化）: {exc}") from exc
         # 文档：第二次 initialize「会提示错误」——可能以数据形式返回，这里两种都防

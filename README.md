@@ -221,7 +221,7 @@ echo '{"stock_list":["688318.SH"],"count":5}' | tdxcli call get_market_data --pa
 tdxcli sector stocks --market 23                      # 沪深300成份股（5=所有A股 / 27=中证2000 等）
 tdxcli sector list                                    # A股板块列表（--ds 扩展市场）
 tdxcli sector members 881355                          # 板块成份股
-tdxcli finance query gp-one 688318.SH --fields FN1    # 单项财务（字段为 tdx 系统码，见 docs/04）
+tdxcli finance query gp-one 688318.SH --fields GO1    # 单项财务（字段为 tdx 系统码，见 docs/04 或 .agents/skills/tdxcli/references/finance/）
 tdxcli finance query scjy --fields SC1,SC2,SC3 --start 20251201 --end 20251205  # 市场交易数据（--fields 必填）
 tdxcli etf trackzs 000016.SH                          # 跟踪上证50的 ETF 全列表
 tdxcli etf kzz 113050.SH                              # 可转债信息（需客户端已下载可转债数据包）
@@ -245,6 +245,6 @@ CLI 自动执行：显式 `--warmup` > 默认 250 > 地板（最大参数×2）�
 - 公式参数为空时部分公式线可能返回 null（如 MA 缺省 8 参数时 MA1），显式传 `--args` 可避免——建议总是显式传参；
 - 批量公式 `scan` 存在独立批次分页（`has_more_stock_batch`），Service 层已自动合并；
 - 条件选股（xg）只返回命中股票，未命中时结果为空属正常；
-- `finance query scjy` 的 HTTP 网关适配有问题（ErrorId=10），需 tqcenter 通道（`tdxcli -C tqcenter ...`）；
+- `finance query` 的 HTTP 网关参数名是 `table_list`（Python 版是 `field_list`），CLI 已自动适配，五个 kind 在 HTTP 通道均可用；所有 kind 都必须显式传 `--fields`，不传返回空且不报错；
 - `etf kzz` 需客户端先在盘后数据下载中下载可转债数据包，否则返回空/异常。
 

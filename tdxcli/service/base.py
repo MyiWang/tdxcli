@@ -22,6 +22,15 @@ _PAGE_META_KEYS = frozenset({
     "merged_pages",
 })
 
+# 翻页请求参数名（官方未文档化，HTTP 网关实测 2026-12-15）：
+# - stock_page（K 线）：传页号；
+# - stock_batch（快照/公式等批量类）：传偏移量，取上一页响应的 next_stock_batch_index。
+#   此前误传 stock_batch_index，网关忽略后重复返回第一页，导致超过 400 只的部分静默丢失。
+_PAGE_REQUEST_KEYS = {
+    "stock_page": "stock_page_index",
+    "stock_batch": "stock_batch_start_index",
+}
+
 
 class BaseService:
     def __init__(self, dao: Dao):
@@ -51,6 +60,7 @@ class BaseService:
     def _merge_by_page(self, method: str, params: dict, first: dict,
                        kind: str, has_more_key: str) -> dict:
         next_key = f"next_{kind}_index"
+        request_key = _PAGE_REQUEST_KEYS[kind]
         current = first
         page_index = current.get(f"{kind}_index", 0)
         pages = [current]
@@ -59,7 +69,7 @@ class BaseService:
             if not isinstance(nxt, int) or nxt <= page_index:
                 break  # 护栏：服务端忽略翻页参数（页码不前进）时终止
             page_index = nxt
-            current = self.dao.post(method, {**params, f"{kind}_index": page_index})
+            current = self.dao.post(method, {**params, request_key: page_index})
             if not isinstance(current, dict):
                 break
             pages.append(current)
