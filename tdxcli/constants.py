@@ -35,5 +35,9 @@ OUTPUT_FORMATS = ("table", "json", "csv")
 # get_market_data 单次返回上限（条），超限需分批（docs/03/02）
 MARKET_DATA_MAX_ROWS = 240_000
 
-# Service 分页聚合护栏：单次命令最多合并的股票分页数（HTTP 每页默认 100 只）
-MAX_STOCK_PAGES = 50
+# Service 分页聚合护栏：合并页数上限 = 请求的股票数（见 BaseService._max_pages），
+# 请求参数里没有股票列表可数时才用这个兜底值。
+# 不能是固定页数：网关的每页只数随单次数据量自适应（轻请求每页 100 只，300 只全量日线
+# 实测每页只有 3 只，stock_page_size 却恒显示 100）；旧的固定 50 页上限让这类请求
+# 只取回 150 只，其余静默丢弃。
+MAX_STOCK_PAGES_FALLBACK = 50

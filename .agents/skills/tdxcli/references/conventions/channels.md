@@ -30,7 +30,8 @@ table 和 csv 不受影响：渲染层把两种形状拉平成同样的列。
 - **`sector list` 返回的是自选股列表**，不是板块代码。要板块代码用 `sector stocks --market 10`（同一份数据），或 `-C tqcenter sector list`。
 - **会忽略部分方法的 `field_list`**（快照批量、`get_stock_info`、`get_more_info` 及它们的批量版），json 里永远是全字段。`--fields` 只影响 table/csv，见 references/conventions/output-formats.md。
 - **财务族方法的参数名是 `table_list`**，不是 Python 版的 `field_list`。CLI 已自动适配，`finance query` 和 `call` 都不用管。
-- **`call` 只发一次请求，不翻页。** 响应里 `has_more_stock_batch` 或 `has_more` 为 `true` 时只拿到了第一页，要自己带 `stock_batch_start_index`（批量类，偏移量）或 `stock_page_index`（K 线，页号）再调。`market kline`、`market snapshot`、`formula scan`、`finance query`、`sector stocks`、`sector members` 没有这个问题，Service 层已自动合并。
+- **`get_divid_factors` 的 `start_time` / `end_time` 网关只校验格式、不拿来过滤**，原样返回全量记录；Python 版会按日期过滤。CLI 已自动适配：http 通道取回后按 `Date` 列过滤（两端闭区间），两个通道返回同一范围。
+- **`call` 只发一次请求，不翻页。** 响应里 `has_more_stock_batch` 或 `has_more` 为 `true` 时只拿到了第一页，要自己带 `stock_batch_start_index`（批量类，偏移量）或 `stock_page_index`（K 线，取上一页的 `next_stock_page_index`，是股票下标不是页号）再调。`market kline`、`market snapshot`、`formula scan`、`finance query`、`sector stocks`、`sector members` 没有这个问题，Service 层已自动合并，取不完会 exit 1 而不是返回部分数据。
 
 ## 远程或局域网访问
 

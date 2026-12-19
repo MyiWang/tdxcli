@@ -11,6 +11,8 @@ portproxy/SSH 隧道转发后配置自定义 url。
 目标为 loopback 时禁用一切代理（trust_env=False），直连才能给出真实错误。
 """
 
+import re
+
 import httpx
 
 from ..exceptions import RpcConnectionError
@@ -27,6 +29,42 @@ _TABLE_LIST_METHODS = frozenset({
     "get_scjy_value", "get_scjy_value_by_date",
     "get_gp_one_data",
 })
+
+# 取回后要按日期范围再过滤的方法：HTTP 网关对 get_divid_factors 只校验
+# start_time / end_time 的格式、不拿它过滤（实测 2026-12-19：传 2024 年的范围仍返回
+# 2002 年起的全部记录），而 Python 版会按日期过滤。这里补上同样的过滤（两端闭区间），
+# 让两个通道对同一组参数返回相同范围；网关将来若自己过滤了，这里是幂等的空操作。
+_DATE_FILTERED_METHODS = frozenset({"get_divid_factors"})
+
+_NON_DIGITS = re.compile(r"\D")
+
+
+def _digits(value) -> str:
+    """日期参数/日期值 → 可比大小的 YYYYMMDD 数字串；空值返回空串（表示该侧不限制）。"""
+    if value is None or value == "":
+        return ""
+    return _NON_DIGITS.sub("", str(value))[:8]
+
+
+def _filter_by_date(raw: object, start_time, end_time) -> object:
+    """按 Date 列保留 [start_time, end_time] 内的行，空串表示该侧不限制。
+
+    响应是列式的（Date / Type / Value 三个等长数组并列），按保留下标同步截取
+    所有与 Date 等长的数组，其余键（ErrorId 等）原样保留；形状不符或整行都在
+    范围内时原样返回。
+    """
+    if not isinstance(raw, dict):
+        return raw
+    dates = raw.get("Date")
+    if not isinstance(dates, list) or not dates:
+        return raw
+    lo, hi = _digits(start_time), _digits(end_time)
+    keep = [i for i, date in enumerate(dates)
+            if (not lo or _digits(date) >= lo) and (not hi or _digits(date) <= hi)]
+    if len(keep) == len(dates):
+        return raw
+    return {key: ([col[i] for i in keep] if isinstance(col, list) and len(col) == len(dates) else col)
+            for key, col in raw.items()}
 
 
 def _is_loopback(url: str) -> bool:
@@ -70,9 +108,10 @@ class HttpRpcDao:
         except ValueError as exc:
             raise RpcConnectionError(f"tdx HTTP 服务响应不是合法 JSON: {resp.text[:200]}") from exc
         # 信封 {"id": .., "result": ..}；缺 result 键时原样返回（保持 rawdata 语义）
-        if isinstance(data, dict) and "result" in data:
-            return data["result"]
-        return data
+        raw = data["result"] if isinstance(data, dict) and "result" in data else data
+        if method in _DATE_FILTERED_METHODS:
+            raw = _filter_by_date(raw, params.get("start_time"), params.get("end_time"))
+        return raw
 
     def client_version(self) -> str | None:
         """HTTP 网关白名单没有 get_version（实测返回 -32601 信封），版本未知返回 None。

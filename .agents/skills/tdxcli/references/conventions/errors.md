@@ -5,7 +5,7 @@
 | 退出码 | 含义 | 典型原因 |
 |---|---|---|
 | 0 | 成功 | 结果为空也是 0，见下一节 |
-| 1 | tdx 业务错误 | 账户未登录、HTTP 网关没开放该方法、客户端缺数据 |
+| 1 | tdx 业务错误 | 账户未登录、HTTP 网关没开放该方法、客户端缺数据；分页数据没取完（见下） |
 | 2 | 参数错误 | 选项或取值不合法、代码格式错、全局选项写到了子命令后面 |
 | 3 | 连接失败 | 通达信客户端没启动或没登录；tqcenter 路径不对 |
 
@@ -33,7 +33,10 @@ exit 1（业务）：
 [错误 exit=1] tdx 返回协议错误 code=-32601: MCP不支持该tqcenter方法名
 [错误 exit=1] tdx 返回协议错误 code=-32002: 底层RPC返回空数据
 [错误 exit=1] stock_account 失败: 资金账户未登录或不存在。
+[错误 exit=1] get_market_data 的分页数据没有取完，已放弃（不返回部分数据）：next_stock_page_index=1 没有越过当前下标 1，但服务端仍报告有更多数据。已合并 2 页、取回 1 只（请求 2 只）；可缩小股票列表或日期范围后重试
 ```
+
+最后一种是分页合并的护栏：网关还有更多数据却翻不过去时，CLI 宁可报错也不输出部分数据。大列表遇到它，把股票列表切小或缩短日期区间后重试。
 
 未知选项、缺必填参数这类用法错误由命令行框架自己报，同样是 exit 2，格式是错误框，如 `No such option: -f`。
 
@@ -43,7 +46,7 @@ exit 1（业务）：
 
 | 现象 | 原因 |
 |---|---|
-| `market kline` 的 `KlineTotal` 里该代码是 0，数据是空数组 | 市场后缀写错（如 `600000.SZ`），或客户端没下载该品种的盘后数据 |
+| `market kline` 的 `KlineTotal` 里该代码是 0，数据块里只有 `ErrorId` 和空的 `Value: []` | 市场后缀写错（如 `600000.SZ`），或客户端没下载该品种的盘后数据 |
 | `formula scan --kind xg` 只有分页元数据，没有任何证券键 | 没有证券命中，属正常 |
 | `etf kzz` 的 `Value` 是 `[]` | 客户端没下载可转债数据包 |
 | `sector members` 的 `Value` 是 `[]` | 板块代码没带后缀（`881355` 不行，要写 `881355.SH` 或直接写板块名） |
@@ -59,7 +62,9 @@ exit 1（业务）：
 | exit 1 `MCP不支持该tqcenter方法名` | http 网关没开放该方法，加 `-C tqcenter` |
 | exit 1 `code=-32002 底层RPC返回空数据` | 入参指向的数据服务端没有：分类号无效（`sector stocks --market 99`）、指数后缀写错（`etf trackzs 000016.SZ`）、区间里没有交易日（`market trading-dates --start 20270201 --end 20270205`）。核对入参；它和「返回空」不同，服务端明确报了错 |
 | `finance query` 退出码 0 但值是 `null` | 没传 `--fields`。五个 kind 都必须显式传字段码 |
-| `market snapshot` 退出码 0 但 `Value` 里缺某只代码 | 那只代码取不到行情（无行情品种、后缀写错），顶层 `Error` 里列了失败原因 |
+| `market snapshot` 退出码 0 但 `Value` 里缺某只代码 | 那只代码取不到行情（无行情品种、后缀写错），顶层 `Error` 里列了失败原因；stderr 同时提示 `[警告] 请求 N 只，返回 M 只；未返回：…` |
+| stderr 提示 `[警告] 请求 N 只，返回 M 只；未返回：…` | 结果里缺了请求清单中的证券，stdout 里的数据照常可用。`market kline` 多半是清单里有取不到行情的代码；先核对后缀和客户端数据 |
+| stderr 提示 `[警告] front 复权后有 … 只股票出现 ≤0 的价格` | 减法复权把高分红股票的历史价格减穿了 0，之后的涨跌幅没有意义。算涨跌幅改用 `--dividend none`，见 references/constants/kline-params.md |
 | exit 1 `资金账户未登录或不存在` | 在客户端里登录该资金账号后再 `trade query` |
 | exit 1 `ErrorId=10` 且提到缺某个参数名 | http 网关要的参数名与 Python 版不同。财务族 CLI 已自动适配；其他方法用 `call` 换参数名试，或走 `-C tqcenter` |
 | K 线返回 0 条 | 核对市场后缀（references/constants/market-suffix.md）；确认客户端下载了对应盘后数据 |

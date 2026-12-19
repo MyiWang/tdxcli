@@ -84,5 +84,5 @@ tdxcli -f json formula scan MACD 688318.SH --args 12,26,9 --count 0 --start 2026
 - 分批合并后 `stock_total` 等 `stock_batch_*` 元数据取自**首个分批**，不代表本次请求的总只数：实测 605 只请求返回 `stock_total: 500`、`merged_pages: 3`。核对结果数直接数带 `.` 的证券键。
 - `--return-date` 的值在 table/csv 里是 `{'Date': '…', 'Value': '…'}` 字符串单元格，没法读；要日期一律用 json。
 - count 给太小数值会不对：实测 count=2 时 MACD DEA 返回 `-0.00`，count ≥ 250 后稳定为 `-2.83`（与 indicator 全量一致）。
-- `--dividend front_ratio` 实测有效（等比复权数值有变化）；注意 `formula run-src` 反而不收等比复权，见其已知行为。
+- `--dividend front_ratio` 的结果与 `front` 逐值相同（`back_ratio` 同理等于 `back`）：tqcenter 1.3.6 上等比复权没有生效，数值相对不复权有变化只是因为做了减法复权，见 references/constants/kline-params.md。`formula run-src` 反而不收等比复权，见其已知行为。
 - HTTP 网关实测支持 `formula_process_mul_*` 三个方法，默认通道即可。

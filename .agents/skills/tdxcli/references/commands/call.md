@@ -99,11 +99,13 @@ tdxcli -f json -C tqcenter call get_version     # 正常返回
 
 ## 已知行为
 
-- **只发一次请求、不翻页。** http 通道批量接口每页 400 只（K线每页 100 只），响应里
+- **只发一次请求、不翻页。** http 通道批量接口每批 400 只（K 线每页几只随数据量变化：轻请求 100 只，
+  300 只全量日线实测每页 3 只），响应里
   `has_more_stock_batch` 或 `has_more` 为 `true` 时只拿到第一页。实跑验证：`call get_market_snapshot_batch`
   传 401 只代码，`stock_total` 是 401、`Value` 只有 400 只、`has_more_stock_batch` 为 `true`、
   `next_stock_batch_index` 为 400，且没有 `merged_pages` 键。要剩余部分自己带上翻页参数重发：
-  批量类传 `stock_batch_start_index`（取响应的 `next_stock_batch_index`），K线传 `stock_page_index`；
+  批量类传 `stock_batch_start_index`（取响应的 `next_stock_batch_index`），K线传 `stock_page_index`
+  （取响应的 `next_stock_page_index`，是股票在列表里的下标，不是页号）；
   实测带 `stock_batch_start_index=400` 重发能取回第 401 只。**重发时 `stock_list` 必须还是那份全量列表**——
   服务端按下标切片，传「当批切片 + start_index」不报错，但 `Value` 是 `null`（exit 0，静默空结果）。
   `market kline`、`market snapshot` 等专用命令已自动合并分页，没有这个问题。

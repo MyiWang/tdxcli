@@ -13,6 +13,16 @@ from tdxcli.dao.tqcenter_client import TqcenterDao
 from tdxcli.exceptions import ParamError, RpcConnectionError
 
 
+# get_divid_factors 的列式响应（网关实测形状；无论 start_time/end_time 传什么都回全量）
+DIVID_ROWS = {
+    "ErrorId": "0",
+    "Date": ["20020725", "20240619", "20241220", "20250626"],
+    "Type": ["1", "1", "1", "1"],
+    "Value": [["6.00", "0.00", "1.00", "0.00"], ["308.76", "0.00", "0.00", "0.00"],
+              ["238.82", "0.00", "0.00", "0.00"], ["276.73", "0.00", "0.00", "0.00"]],
+}
+
+
 @pytest.fixture(autouse=True)
 def isolated_config_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("TDXCLI_CONFIG_DIR", str(tmp_path / "cfg"))
@@ -115,6 +125,85 @@ class TestHttpRpcDao:
         assert seen[0]["table_list"] == ["GP01"] and seen[0]["field_list"] == ["GP01"]
         assert "table_list" not in seen[1]  # 非财务族方法不改参数
         assert "table_list" not in seen[2]  # 没传 field_list 也不凭空加
+
+    @staticmethod
+    def _divid_dao(sent=None, result=DIVID_ROWS) -> HttpRpcDao:
+        def handler(request: httpx.Request) -> httpx.Response:
+            body = json.loads(request.content)
+            if sent is not None:
+                sent.append(body["params"])
+            return httpx.Response(200, json={"id": body["id"], "result": result})
+
+        return HttpRpcDao(url="http://mock/", transport=httpx.MockTransport(handler))
+
+    def test_divid_factors_filtered_by_date_range(self):
+        # issue #3：网关忽略 start_time/end_time，DAO 取回后按 Date 列过滤（两端闭区间），
+        # 与 Date 等长的并列数组同步截取，其余键原样保留
+        sent = []
+        raw = self._divid_dao(sent).post("get_divid_factors", {
+            "stock_code": "600519.SH", "start_time": "20240101", "end_time": "20241231"})
+        assert sent == [{"stock_code": "600519.SH", "start_time": "20240101", "end_time": "20241231"}]
+        assert raw == {
+            "ErrorId": "0",
+            "Date": ["20240619", "20241220"],
+            "Type": ["1", "1"],
+            "Value": [["308.76", "0.00", "0.00", "0.00"], ["238.82", "0.00", "0.00", "0.00"]],
+        }
+
+    def test_divid_factors_bounds_inclusive_and_open_ended(self):
+        # 与 tqcenter 通道实测语义一致：两端闭区间；只给一侧则另一侧不限制
+        def dates(**params):
+            return self._divid_dao().post(
+                "get_divid_factors", {"stock_code": "600519.SH", **params})["Date"]
+
+        assert dates(start_time="20240619", end_time="20240619") == ["20240619"]
+        assert dates(start_time="20240620", end_time="20241220") == ["20241220"]
+        assert dates(start_time="20241221", end_time="") == ["20250626"]
+        assert dates(start_time="", end_time="20230701") == ["20020725"]
+        assert dates(start_time=20240101, end_time=20241231) == ["20240619", "20241220"]  # -p 传进来的是 int
+
+    def test_divid_factors_empty_range_keeps_shape(self):
+        raw = self._divid_dao().post("get_divid_factors", {
+            "stock_code": "600519.SH", "start_time": "20300101", "end_time": "20301231"})
+        assert raw == {"ErrorId": "0", "Date": [], "Type": [], "Value": []}
+
+    def test_divid_factors_without_range_untouched(self):
+        raw = self._divid_dao().post("get_divid_factors", {"stock_code": "600519.SH"})
+        assert raw == DIVID_ROWS
+
+    def test_divid_factors_gateway_error_untouched(self):
+        # 日期格式非法时网关自己报错（ErrorId=3），交给 Service 翻译，DAO 不碰
+        err = {"ErrorId": "3", "Msg": "start_time/end_time error"}
+        raw = self._divid_dao(result=err).post("get_divid_factors", {
+            "stock_code": "600519.SH", "start_time": "2024", "end_time": ""})
+        assert raw == err
+
+    def test_divid_factors_without_envelope_still_filtered(self):
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json=DIVID_ROWS)
+
+        dao = HttpRpcDao(url="http://mock/", transport=httpx.MockTransport(handler))
+        raw = dao.post("get_divid_factors", {"stock_code": "600519.SH", "start_time": "20250101", "end_time": ""})
+        assert raw["Date"] == ["20250626"]
+
+    def test_date_filter_only_for_divid_factors(self):
+        # 其他方法带日期参数时响应原样返回：get_market_data 自己会按日期取数
+        seen = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            body = json.loads(request.content)
+            seen.append(body["method"])
+            return httpx.Response(200, json={"id": body["id"], "result": DIVID_ROWS})
+
+        dao = HttpRpcDao(url="http://mock/", transport=httpx.MockTransport(handler))
+        raw = dao.post("get_market_data", {"stock_list": ["600519.SH"], "start_time": "20240101", "end_time": "20241231"})
+        assert raw == DIVID_ROWS
+        assert seen == ["get_market_data"]
+
+    def test_divid_factors_odd_shapes_untouched(self):
+        for odd in ({"ErrorId": "0"}, {"ErrorId": "0", "Date": "20240619", "Value": []}, ["x"], None):
+            assert self._divid_dao(result=odd).post(
+                "get_divid_factors", {"stock_code": "600519.SH", "start_time": "20240101", "end_time": ""}) == odd
 
 
 class TestTqcenterStdout:

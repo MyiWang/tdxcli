@@ -21,7 +21,7 @@ description: 通过 tdxcli 命令行工具获取通达信 TdxQuant 量化数据�
 
 | 命令 | 拿到什么 | 详情 |
 |---|---|---|
-| `market kline <codes>…` | 历史 K 线：周期 `1m` 到 `1y`，五种复权，多只自动分页 | references/commands/market-kline.md |
+| `market kline <codes>…` | 历史 K 线：周期 `1m` 到 `1y`，五种复权，多只自动分页取完 | references/commands/market-kline.md |
 | `market snapshot <codes>…` | 实时快照：现价、开高低、成交量额、五档盘口、内外盘；全市场一次取完 | references/commands/market-snapshot.md |
 | `market trading-dates` | 交易日列表 | references/commands/market-trading-dates.md |
 | `market stock-info <code>` | 证券基本信息：名称、股本结构、上市日期、行业与板块归属（62 个字段） | references/commands/market-stock-info.md |
@@ -63,6 +63,8 @@ description: 通过 tdxcli 命令行工具获取通达信 TdxQuant 量化数据�
 6. **公式预热是自动的**：`formula indicator` 和 `formula scan` 的 count 默认走预热引擎，不要自己拼。输出里有 null 线时显式传 `--args`。
 7. **trade 域只读**：CLI 不封装下单撤单，也不要用 `call` 调它们。用户要下单，明确告知超出工具边界。
 8. **数据可得性取决于客户端**：盘后数据下载决定 K 线范围；可转债和专业财务要客户端下载数据包。退出码是 0 但结果为空的几种情况，见 references/conventions/errors.md。
+9. **复权价不能直接算涨跌幅**：`--dividend front` / `back` 是减法、加法复权，日涨跌幅会失真，前复权还会出现负价；`front_ratio` / `back_ratio` 目前与它们相同。算收益率、波动率、回测用 `--dividend none`，等比前复权价 = 不复权价 × `ForwardFactor`。见 references/constants/kline-params.md。
+10. **exit 0 的批量结果是取全的**：多只证券的命令会取完所有分页再输出，取不完直接 exit 1；请求清单里有证券没返回时 stderr 会提示 `[警告] … 未返回：…`。看到这条提示就先核对后缀，不要把缺了证券的结果当成全量。
 
 ## 参考文件地图
 

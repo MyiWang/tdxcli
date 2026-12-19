@@ -12,14 +12,15 @@
 | 开盘涨幅 | `market more-info` → OpenZAF | |
 | 多周期涨幅（5/10/20/30/60 日、年初至今、一年来、本月） | `market more-info` → ZAFPre5 / ZAFPre10 / ZAFPre20 / ZAFPre30 / ZAFPre60 / ZAFYear / ZAFPreOneYear / ZAFPreMyMonth | 不要用 K 线自算 |
 | **52 周最高、最低** | `market more-info` → HisHigh / HisLow | 前复权口径；高频需求，不要拉 K 线自算 |
-| 上市以来最高、最低 | 没有现成字段：`market kline --count -1`（要不要 `-d front` 按口径定）取 High / Low 自算极值 | 少数允许自算的场景；注意与 HisHigh 的前复权口径区分，两口径数值差很多 |
+| 上市以来最高、最低 | 没有现成字段：`market kline --count -1` 取 High / Low 自算极值 | 少数允许自算的场景；注意与 HisHigh 的前复权口径区分，两口径数值差很多。不要用 `-d front`：它是减法复权，高分红股票会出现负价 |
 | 5 日均价 | `market more-info` → MA5Value | |
 | 历史 K 线、历史走势 | `market kline`（字段见 references/fields/kline.md） | |
+| 复权价格、区间收益率、波动率、最大回撤 | `market kline --dividend none`：等比前复权价 = 不复权价 × 同一根的 `ForwardFactor` | 不要用 `front` / `back` 算涨跌幅（减法、加法复权，日涨跌幅失真）；`front_ratio` / `back_ratio` 目前与它们相同。用法与例外见 references/commands/market-kline.md |
 | 任意日期区间的最高、最低 | `market kline` 取 High / Low 后自己取极值 | 少数需要自算的场景 |
 | 技术指标（MACD、KDJ、RSI、MA…） | `formula indicator` | 不要拿 K 线自己实现指标 |
 | 全市场或某个股票池选股 | `sector stocks` 取代码 → `formula scan --kind xg` | 管线写法见 references/conventions/codes-input.md |
 | 只知道名称、拼音或代码片段，要证券代码 | `call get_match_stkinfo -p key_word=<关键词>` | 返回 `[{Code, Name}]`，见 references/call/general.md |
-| 分红送配、除权除息 | `call get_divid_factors` | references/call/market.md |
+| 分红送配、除权除息 | `call get_divid_factors`，`start_time` / `end_time` 可按日期范围取 | references/call/market.md |
 | 历史涨跌停数据 | `call get_zdt_data` | references/call/market.md |
 | 日线级资金统计（历史主力净额等） | `call get_exday_data` | references/call/market.md |
 

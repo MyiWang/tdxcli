@@ -83,7 +83,7 @@ account_type: STOCK/CREDIT/FUTURE/OPTION/HKUS。实盘自动下单需券商开�
 
 - **市场后缀**：`.SZ(0) .SH(1) .BJ(2) .NQ(44) .HK(31) .US(74) .CFF(47中金) .SHF(30) .DCE(29) .CZC(28) .OF(33) .IB(90债券)` 等 30+
 - **period**：`1m 5m 15m 30m 1h 1d 1w 1mon 1q 1y`（+ 云端公式专用 `5s/10s/15s/20s/fst/auc`）
-- **dividend_type**：`none / front / back / front_ratio / back_ratio`（等比复权 2026-12 新增）
+- **dividend_type**：`none / front / back / front_ratio / back_ratio`（等比复权 2026-12 新增；tqcenter 1.3.6 实测 `*_ratio` 与 `front` / `back` 逐值相同，未生效）
 - **domain 常用**：6 沪深京A股、8 科创板、12 北交所、14 创业板；板块域 10000 综合板块、10004 概念、10005 风格、10006 地区、10008~10010 研究行业一/二/三级
 
 ## 六、回测与示例（docs/implementing/261214/12~14）
@@ -162,7 +162,7 @@ tdxcli config set http.url http://192.168.1.50:17709/ # 远程转发地址
 ### 命令示例（Phase 1）
 
 ```bash
-tdxcli market kline 688318.SH 000001.SZ --count 20 --dividend front   # 日K（多股票自动分页聚合）
+tdxcli market kline 688318.SH 000001.SZ --count 20 --dividend front   # 日K（多股票自动分页聚合；复权价不能直接算收益率，见「已知差异」）
 tdxcli market kline 688318.SH --fields Date,Open,Close,Volume --count 5
 tdxcli market snapshot 688318.SH --fields Now,Volume                  # 实时快照
 tdxcli market trading-dates --count 10                                # 交易日
@@ -214,7 +214,7 @@ echo '{"stock_list":["688318.SH"],"count":5}' | tdxcli call get_market_data --pa
 ```
 
 - `formula scan` 超过 500 只（tdx 单批上限）时 Service 层**自动分批调用并合并结果**，无需手工拆分；
-- kline/snapshot 的大列表由既有的股票分页聚合（每页 100 只）自动处理；
+- kline/snapshot 的大列表由 Service 层的股票分页聚合自动处理。网关的每页只数不固定（轻请求每页 100 只；300 只全量日线实测每页 3 只、要翻 100 页、约 3 分钟），CLI 取完所有页才输出，取不完（exit 1）也不返回部分数据；合并后按请求清单核对，有证券没返回时在 stderr 提示；
 - Python 代码生成列表的典型流水线：`python gen_codes.py > codes.txt` 后按上述方式使用。
 
 ### 财务 / 板块 / ETF 示例（Phase 3）
@@ -248,5 +248,7 @@ CLI 自动执行：显式 `--warmup` > 默认 250 > 地板（最大参数×2）�
 - 批量公式 `scan` 存在独立批次分页（`has_more_stock_batch`），Service 层已自动合并；
 - 条件选股（xg）只返回命中股票，未命中时结果为空属正常；
 - `finance query` 的 HTTP 网关参数名是 `table_list`（Python 版是 `field_list`），CLI 已自动适配，五个 kind 在 HTTP 通道均可用；所有 kind 都必须显式传 `--fields`，不传返回空且不报错；
+- `get_divid_factors` 的 `start_time` / `end_time` HTTP 网关只校验格式、不拿来过滤（Python 版会过滤），CLI 在 HTTP 通道取回后按 `Date` 列补过滤，两个通道返回同一范围；
+- **复权价不能直接算收益率**（tqcenter 1.3.6 实测，两个通道一致）：`front` / `back` 是减法 / 加法复权，除权除息日之外的日涨跌幅与不复权不一致，高分红股票的前复权会穿过 0（600519.SH 全量 6067 根里 3617 根收盘为负，CLI 遇到 ≤0 的复权价格会在 stderr 警告）；`front_ratio` / `back_ratio` 与它们逐值相同，等比复权未生效。算涨跌幅、波动率、回测用 `--dividend none`：等比前复权价 = 不复权价 × `ForwardFactor`（30 只沪深300成分股实测与按分红记录逐次累乘的结果吻合，除权日落在停牌期内的股票除外）；
 - `etf kzz` 需客户端先在盘后数据下载中下载可转债数据包，否则返回空/异常。
 
